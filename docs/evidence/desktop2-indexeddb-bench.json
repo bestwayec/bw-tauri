@@ -1,0 +1,54 @@
+{
+ "old": [
+  {
+   "sequentialMs": 111.9000000001397,
+   "burstMs": 71.5999999998603,
+   "listMs": 24.820000000006985,
+   "pending": 6,
+   "essayLen": 1990,
+   "backend": "indexeddb"
+  },
+  {
+   "sequentialMs": 129.80000000004657,
+   "burstMs": 80.10000000009313,
+   "listMs": 24.075,
+   "pending": 6,
+   "essayLen": 1990,
+   "backend": "indexeddb"
+  },
+  {
+   "sequentialMs": 115.19999999995343,
+   "burstMs": 72.79999999981374,
+   "listMs": 22.965000000002327,
+   "pending": 6,
+   "essayLen": 1990,
+   "backend": "indexeddb"
+  }
+ ],
+ "new": [
+  {
+   "sequentialMs": 168.29999999981374,
+   "burstMs": 3.1000000000931323,
+   "listMs": 0.4400000000023283,
+   "pending": 6,
+   "essayLen": 1990,
+   "backend": "indexeddb"
+  },
+  {
+   "sequentialMs": 178.5,
+   "burstMs": 3.800000000046566,
+   "listMs": 0.4849999999976717,
+   "pending": 6,
+   "essayLen": 1990,
+   "backend": "indexeddb"
+  },
+  {
+   "sequentialMs": 209.5,
+   "burstMs": 3.9000000001396984,
+   "listMs": 0.46499999999068675,
+   "pending": 6,
+   "essayLen": 1990,
+   "backend": "indexeddb"
+  }
+ ]
+}
