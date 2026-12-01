@@ -32,7 +32,9 @@ function database(): Promise<IDBDatabase> {
 async function operation<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await database();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('takes', mode);
+    // A take reported as "durable" must survive a power cut: Chromium's
+    // default IndexedDB durability is "relaxed".
+    const tx = mode === 'readwrite' ? db.transaction('takes', mode, { durability: 'strict' }) : db.transaction('takes', mode);
     const request = run(tx.objectStore('takes'));
     tx.oncomplete = () => { db.close(); resolve(request.result); };
     tx.onerror = () => { db.close(); reject(tx.error); };
