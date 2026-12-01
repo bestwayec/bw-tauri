@@ -18,14 +18,16 @@ type Props = {
 
 export default function CenterOverview({ onNavigate }: Props) {
   const [labs, setLabs] = useState<LabStatus[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
         const res = await get<LabStatus[]>("/v1/admin/labs");
         if (active && Array.isArray(res)) setLabs(res);
-      } catch {
-        // empty list when remote unavailable
+      } catch (error) {
+        // Never show an empty list as if it were real data.
+        if (active) setLoadError(describeLoadError(error));
       }
     })();
     return () => { active = false; };
@@ -58,6 +60,11 @@ export default function CenterOverview({ onNavigate }: Props) {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+          Lab status could not be loaded from the server ({loadError}). The list below is not complete.
+        </div>
+      )}
       {/* Toast */}
       {toast && (
         <div className="fixed right-6 top-6 z-50 flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-surface/95 px-5 py-3.5 text-sm font-medium text-emerald-300 shadow-2xl backdrop-blur-xl animate-rise">
@@ -340,4 +347,12 @@ export default function CenterOverview({ onNavigate }: Props) {
       )}
     </div>
   );
+}
+
+function describeLoadError(error: unknown): string {
+  const status = (error as { status?: unknown } | null)?.status;
+  const code = (error as { code?: unknown } | null)?.code;
+  if (status === 404) return "this server does not provide it yet";
+  if (typeof code === "string" && code) return code;
+  return error instanceof Error && error.message ? error.message : "request failed";
 }
