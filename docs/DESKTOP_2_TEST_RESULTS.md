@@ -33,8 +33,20 @@ whole crate ran on GitHub-hosted runners. No Android SDK in the container (Andro
 | 1d7b9bd | success | success | success (Rust 47 passed; first window 280 ms) |
 | 772fbad | success | success | success (upgrade from 1.0.12 into a Unicode/space path, single-instance, uninstall) |
 | fc3dbf9 | success | success | success |
-| f18635d | success (incl. new `cargo fmt --check`) | success | see PR checks |
-| latest | see the PR checks | | |
+| f18635d | success (incl. new `cargo fmt --check`) | success | success |
+| 3c2c8c7 | success | success | success |
+| 4f71dbf / 08e0594 | success | success | success (details below) |
+
+Windows validation details (run 46683398067, `windows-latest`):
+- Rust: 47 passed (baseline `main`: 41).
+- Published `v1.0.12` installer installed silently into `…\Bestway Native Acceptance Oʻzbek`, then the
+  candidate installed over it. Both are version 1.0.12 because the version was not bumped, so this proves
+  reinstall over the published build in a Unicode/space path, **not** a version-number upgrade.
+- First window 277 ms; host process working set 27.2 MiB; WebView2 ready 695 ms.
+- A second launch exits and hands over to the running instance.
+- Silent uninstall removes the program and **keeps** `%LOCALAPPDATA%\uz.bestwayec.app` (WebView2 profile with
+  the IndexedDB answer mirror). `%APPDATA%\uz.bestwayec.app` did not exist before or after (not created during
+  the short launch).
 
 Windows Rust tests run against the real Windows Credential Manager (`session.rs` native tests).
 

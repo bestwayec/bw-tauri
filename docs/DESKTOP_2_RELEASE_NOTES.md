@@ -25,7 +25,7 @@ created. See `docs/DESKTOP_2_RELEASE_CHECKLIST.md` for the gates that must pass 
 - Installs for the current user, with no administrator prompt.
 - The installer carries the WebView2 bootstrapper. If WebView2 is missing, it is installed silently (needs
   internet once).
-- Upgrading from 1.0.x keeps your data. Installing into folders with spaces or Uzbek letters is tested in CI.
+- Installing over 1.0.12 and into folders with spaces or Uzbek letters is tested in CI; uninstalling keeps your local exam data.
 
 ## Security
 

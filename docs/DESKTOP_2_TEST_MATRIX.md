@@ -8,7 +8,7 @@ production.
 
 | Platform | Build | Install | Launch | Auth | Exam flows | Microphone | Status |
 |---|---|---|---|---|---|---|---|
-| Windows 11 x64 (hosted runner) | CI NSIS build | silent install + upgrade from 1.0.12 into a Unicode/space path | window + WebView2 | — | — | — | VERIFIED (CI only) |
+| Windows 11 x64 (hosted runner) | CI NSIS build | silent install over published 1.0.12 into a Unicode/space path, uninstall | window + WebView2 | — | — | — | VERIFIED (CI only) |
 | Windows 10 x64 physical, 4 GB | — | — | — | — | — | — | BLOCKED (B-06) |
 | Linux x64 (Ubuntu 22.04 runner) | `cargo check/clippy/test` | — | — | — | — | — | VERIFIED (build/tests only) |
 | Linux desktop AppImage/DEB | release workflow only | — | — | — | — | — | BLOCKED (B-08) |
@@ -23,7 +23,8 @@ production.
 |---|---|---|
 | Windows installer builds | VERIFIED | Windows validation runs on this branch |
 | Installed app launches | VERIFIED (hosted runner) | step summary: first window ~280 ms |
-| Upgrade from 1.0.12, Unicode path, single instance, uninstall | see `DESKTOP_2_TEST_RESULTS.md` | Windows validation (772fbad and later) |
+| Install over published 1.0.12 in a Unicode/space path, single instance, uninstall keeps WebView2 data | VERIFIED (hosted runner; same version number, not a version upgrade) | Windows validation run 46683398067 |
+| Version upgrade 1.0.12 → 2.0.0 with a signed updater | BLOCKED | needs the version bump and a release (B-10, B-02) |
 | Production API configuration correct | VERIFIED (config) | default `https://api.bestwayec.uz/v1`; CSP + release gate |
 | Authentication and session persistence | VERIFIED (unit + browser mock); native keyring on Windows CI | `session.rs` tests on Windows (47 passed), `e2e/student.spec.ts` |
 | IELTS and Multilevel flows on the real backend | BLOCKED | B-04 |
