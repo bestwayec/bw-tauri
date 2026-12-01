@@ -156,10 +156,14 @@ export function ShortWidget({ q, value, onChange, fontSize }: WidgetProps) {
 }
 
 import WritingImageOcr from "./WritingImageOcr";
-import { cacheAnswer } from "@/lib/offline-exam";
-import { useEffect, useRef } from "react";
 
-/** Essay editor with live word count, minimum target indicators, 3s auto-save, and handwriting OCR. */
+/**
+ * Essay editor with live word count, minimum target indicators and handwriting
+ * OCR. Durability is owned by the exam runner (`setAnswer`): every change is
+ * queued in localStorage and mirrored to IndexedDB until the server
+ * acknowledges it. The editor keeps no second copy: one re-wrote acknowledged
+ * essays as unsynchronized and restored old text when the student cleared it.
+ */
 export function EssayWidget({
   q,
   value,
@@ -171,38 +175,6 @@ export function EssayWidget({
   const targetWords = minWords ?? (/task\s*2|part\s*2|essay/i.test(`${q.prompt}`) ? 250 : 150);
   const words = countWords(value);
   const isTargetMet = words >= targetWords;
-  const lastSavedValue = useRef(value);
-
-  // Auto-save to IndexedDB & localStorage every 3 seconds if modified
-  useEffect(() => {
-    if (!attemptId || !q.id) return;
-    const interval = window.setInterval(() => {
-      if (value !== lastSavedValue.current) {
-        lastSavedValue.current = value;
-        try {
-          localStorage.setItem(`examui.essay.${attemptId}.${q.id}`, value);
-          void cacheAnswer(attemptId, q.id, value).catch(() => undefined);
-        } catch {
-          /* private mode fallback */
-        }
-      }
-    }, 3000);
-    return () => window.clearInterval(interval);
-  }, [attemptId, q.id, value]);
-
-  // Crash / reload recovery fallback: restore if local value was empty
-  useEffect(() => {
-    if (!value && attemptId && q.id) {
-      try {
-        const cached = localStorage.getItem(`examui.essay.${attemptId}.${q.id}`);
-        if (cached && cached.trim()) {
-          onChange(cached, false);
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-  }, [attemptId, q.id, value, onChange]);
 
   return (
     <div className="space-y-2">

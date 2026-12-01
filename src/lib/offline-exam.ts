@@ -178,8 +178,24 @@ export async function flushOfflineSyncQueue(
   return payload.length;
 }
 
+/** Essay copies written by the editor in builds up to 1.0.12 (never cleaned up). */
+function clearLegacyEssayCopies(attemptId: string): void {
+  try {
+    const prefix = `examui.essay.${attemptId}.`;
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** Forget everything cached for a finished attempt. */
 export async function clearAttemptCache(attemptId: string): Promise<void> {
+  clearLegacyEssayCopies(attemptId);
   await offlineDelete(EXAM_NAMESPACE, attemptId).catch(() => false);
   await offlineDelete(TIMER_NAMESPACE, attemptId).catch(() => false);
   await offlinePurge(answersNamespace(attemptId)).catch(() => undefined);
