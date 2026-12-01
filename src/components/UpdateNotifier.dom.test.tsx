@@ -9,10 +9,11 @@ const relaunch = vi.fn(async () => undefined);
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: () => relaunch() }));
 vi.mock("@/lib/version", () => ({
   dismissVersion: vi.fn(),
-  probeDownloadUrl: vi.fn(async () => false),
+  probeDownloadUrl: vi.fn(async () => true),
   takeSignedUpdate: vi.fn(),
 }));
-vi.mock("@/lib/oauth", () => ({ openInBrowser: vi.fn() }));
+const openInBrowser = vi.fn(async (_url: string) => undefined);
+vi.mock("@/lib/oauth", () => ({ openInBrowser: (url: string) => openInBrowser(url) }));
 vi.mock("@/lib/ui-prefs", () => ({ getAppLanguage: () => "en", onUiPrefsChange: () => () => undefined }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,4 +93,23 @@ describe("UpdateNotifier during an exam", () => {
     expect(signed.install).toHaveBeenCalledTimes(1);
     expect(relaunch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("does not open the installer page in a browser over an exam when the download fails", async () => {
+  let failDownload!: (e: Error) => void;
+  const signed: SignedUpdate = {
+    version: "2.0.0",
+    currentVersion: "1.0.12",
+    downloadAndInstall: vi.fn(async () => undefined),
+    download: vi.fn(() => new Promise<void>((_, reject) => { failDownload = reject; })),
+    install: vi.fn(async () => undefined),
+  };
+  vi.mocked(takeSignedUpdate).mockReturnValue(signed);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const withInstaller = { ...update, downloadUrl: "https://github.com/bestwayec/bw-tauri/releases/download/v2.0.0/x.exe" };
+  act(() => root.render(<UpdateNotifier update={withInstaller} onClose={() => undefined} deferInstall={false} />));
+  await act(async () => actionButton()!.click());
+  act(() => root.render(<UpdateNotifier update={withInstaller} onClose={() => undefined} deferInstall />));
+  await act(async () => failDownload(new Error("network")));
+  expect(openInBrowser).not.toHaveBeenCalled();
 });

@@ -164,8 +164,9 @@ export default function UpdateNotifier({ update, onClose, deferInstall }: Props)
         return;
       } catch (err) {
         console.error("[updater] Signed update failed:", err);
-        // A verified installer page is still a safe second route.
-        if (manualUrl) {
+        // A verified installer page is still a safe second route, but never
+        // open a browser over a running exam (it would take focus).
+        if (manualUrl && !deferRef.current) {
           const exists = await probeDownloadUrl(manualUrl);
           if (exists) {
             await openManually(manualUrl);
