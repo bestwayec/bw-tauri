@@ -26,7 +26,32 @@ absolute numbers will be higher on lab PCs.
 
 ## B. 60-minute exam soak (browser)
 
-Result: see the table appended below when the run finishes, and the raw samples in `docs/evidence/`.
+Continuous typing (24 characters every ~2.3 s, editor reset at 6,000 characters) into the IELTS Writing runner
+for 60 minutes, sampled once a minute. 62 samples; raw data in `docs/evidence/desktop2-exam-soak-60min.json`.
+
+| Minute | JS heap (MB) | DOM nodes | Unsynchronized answers |
+|---|---|---|---|
+| 0 | 32.4 | 140 | 0 |
+| 10 | 49.7 | 141 | 0 |
+| 20 | 39.8 | 141 | 0 |
+| 30 | 58.4 (peak) | 141 | 0 |
+| 40 | 56.9 | 141 | 0 |
+| 50 | 36.0 | 141 | 0 |
+| 60 | 39.2 | 141 | 0 |
+| end (+3 s idle) | 39.3 | 141 | 0 |
+
+- Heap rises and falls with garbage collection (range 32.4–58.4 MB); it shows no upward trend: the last sample
+  (39.3 MB) is near the first-minute value (34.9 MB).
+- DOM size is constant (140–141 nodes).
+- Every sample shows 0 unsynchronized answers, so each save was acknowledged and its mirror cleared.
+
+History: the first 60-minute attempt **failed**. It shared a dev server with other work in the same session,
+recorded only its first sample, then waited until the 65-minute test timeout (no page snapshot, so the exact
+cause is unknown; the spec had no action timeout). The soak now has its own ports, a 30 s action timeout and
+writes samples every minute; the rerun above passed. Earlier short soaks also exposed F-11 (an acknowledged essay
+left as unsynchronized), which is fixed.
+
+This is a browser measurement (Chromium + Vite dev server), not the installed WebView2 app on lab hardware.
 
 ## C. Installed Windows app (GitHub-hosted runner)
 

@@ -1,0 +1,498 @@
+[
+ {
+  "minute": 0,
+  "heapMb": 32.4,
+  "domNodes": 140,
+  "unsyncedAnswers": 0,
+  "chars": 0,
+  "at": "2026-12-01T16:38:40.392Z"
+ },
+ {
+  "minute": 1,
+  "heapMb": 34.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 552,
+  "at": "2026-12-01T16:39:40.448Z"
+ },
+ {
+  "minute": 2,
+  "heapMb": 47.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1128,
+  "at": "2026-12-01T16:40:42.118Z"
+ },
+ {
+  "minute": 3,
+  "heapMb": 40.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1680,
+  "at": "2026-12-01T16:41:41.407Z"
+ },
+ {
+  "minute": 4,
+  "heapMb": 36.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2256,
+  "at": "2026-12-01T16:42:42.867Z"
+ },
+ {
+  "minute": 5,
+  "heapMb": 36.5,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2808,
+  "at": "2026-12-01T16:43:41.865Z"
+ },
+ {
+  "minute": 6,
+  "heapMb": 34.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3360,
+  "at": "2026-12-01T16:44:40.555Z"
+ },
+ {
+  "minute": 7,
+  "heapMb": 41.2,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3936,
+  "at": "2026-12-01T16:45:41.977Z"
+ },
+ {
+  "minute": 8,
+  "heapMb": 51.5,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4488,
+  "at": "2026-12-01T16:46:40.988Z"
+ },
+ {
+  "minute": 9,
+  "heapMb": 51.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5064,
+  "at": "2026-12-01T16:47:42.366Z"
+ },
+ {
+  "minute": 10,
+  "heapMb": 49.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5616,
+  "at": "2026-12-01T16:48:41.104Z"
+ },
+ {
+  "minute": 11,
+  "heapMb": 38.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 168,
+  "at": "2026-12-01T16:49:42.237Z"
+ },
+ {
+  "minute": 12,
+  "heapMb": 43.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 720,
+  "at": "2026-12-01T16:50:40.683Z"
+ },
+ {
+  "minute": 13,
+  "heapMb": 36.6,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1296,
+  "at": "2026-12-01T16:51:41.812Z"
+ },
+ {
+  "minute": 14,
+  "heapMb": 45,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1872,
+  "at": "2026-12-01T16:52:42.892Z"
+ },
+ {
+  "minute": 15,
+  "heapMb": 43.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2424,
+  "at": "2026-12-01T16:53:41.355Z"
+ },
+ {
+  "minute": 16,
+  "heapMb": 41.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3000,
+  "at": "2026-12-01T16:54:42.451Z"
+ },
+ {
+  "minute": 17,
+  "heapMb": 41.5,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3552,
+  "at": "2026-12-01T16:55:40.916Z"
+ },
+ {
+  "minute": 18,
+  "heapMb": 32.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4128,
+  "at": "2026-12-01T16:56:42.045Z"
+ },
+ {
+  "minute": 19,
+  "heapMb": 45.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4680,
+  "at": "2026-12-01T16:57:40.409Z"
+ },
+ {
+  "minute": 20,
+  "heapMb": 39.8,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5256,
+  "at": "2026-12-01T16:58:41.371Z"
+ },
+ {
+  "minute": 21,
+  "heapMb": 43.1,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5832,
+  "at": "2026-12-01T16:59:42.569Z"
+ },
+ {
+  "minute": 22,
+  "heapMb": 48.2,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 360,
+  "at": "2026-12-01T17:00:41.079Z"
+ },
+ {
+  "minute": 23,
+  "heapMb": 53.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 936,
+  "at": "2026-12-01T17:01:42.314Z"
+ },
+ {
+  "minute": 24,
+  "heapMb": 35,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1488,
+  "at": "2026-12-01T17:02:40.934Z"
+ },
+ {
+  "minute": 25,
+  "heapMb": 41.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2064,
+  "at": "2026-12-01T17:03:42.129Z"
+ },
+ {
+  "minute": 26,
+  "heapMb": 38,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2616,
+  "at": "2026-12-01T17:04:41.258Z"
+ },
+ {
+  "minute": 27,
+  "heapMb": 40.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3192,
+  "at": "2026-12-01T17:05:42.663Z"
+ },
+ {
+  "minute": 28,
+  "heapMb": 41.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3744,
+  "at": "2026-12-01T17:06:41.459Z"
+ },
+ {
+  "minute": 29,
+  "heapMb": 34,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4296,
+  "at": "2026-12-01T17:07:40.657Z"
+ },
+ {
+  "minute": 30,
+  "heapMb": 58.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4872,
+  "at": "2026-12-01T17:08:42.212Z"
+ },
+ {
+  "minute": 31,
+  "heapMb": 55,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5424,
+  "at": "2026-12-01T17:09:41.361Z"
+ },
+ {
+  "minute": 32,
+  "heapMb": 43.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5976,
+  "at": "2026-12-01T17:10:40.521Z"
+ },
+ {
+  "minute": 33,
+  "heapMb": 47.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 528,
+  "at": "2026-12-01T17:11:41.810Z"
+ },
+ {
+  "minute": 34,
+  "heapMb": 52.8,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1080,
+  "at": "2026-12-01T17:12:40.480Z"
+ },
+ {
+  "minute": 35,
+  "heapMb": 47.6,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1656,
+  "at": "2026-12-01T17:13:42.090Z"
+ },
+ {
+  "minute": 36,
+  "heapMb": 34.8,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2208,
+  "at": "2026-12-01T17:14:41.191Z"
+ },
+ {
+  "minute": 37,
+  "heapMb": 39.5,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2784,
+  "at": "2026-12-01T17:15:42.683Z"
+ },
+ {
+  "minute": 38,
+  "heapMb": 38.5,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3336,
+  "at": "2026-12-01T17:16:41.764Z"
+ },
+ {
+  "minute": 39,
+  "heapMb": 45.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3888,
+  "at": "2026-12-01T17:17:40.574Z"
+ },
+ {
+  "minute": 40,
+  "heapMb": 56.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4464,
+  "at": "2026-12-01T17:18:42.211Z"
+ },
+ {
+  "minute": 41,
+  "heapMb": 44.2,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5016,
+  "at": "2026-12-01T17:19:41.422Z"
+ },
+ {
+  "minute": 42,
+  "heapMb": 50.6,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5592,
+  "at": "2026-12-01T17:20:42.949Z"
+ },
+ {
+  "minute": 43,
+  "heapMb": 35.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 120,
+  "at": "2026-12-01T17:21:42.099Z"
+ },
+ {
+  "minute": 44,
+  "heapMb": 44,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 672,
+  "at": "2026-12-01T17:22:40.825Z"
+ },
+ {
+  "minute": 45,
+  "heapMb": 38.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1248,
+  "at": "2026-12-01T17:23:42.309Z"
+ },
+ {
+  "minute": 46,
+  "heapMb": 38.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1800,
+  "at": "2026-12-01T17:24:41.562Z"
+ },
+ {
+  "minute": 47,
+  "heapMb": 50.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2352,
+  "at": "2026-12-01T17:25:40.410Z"
+ },
+ {
+  "minute": 48,
+  "heapMb": 41.7,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2928,
+  "at": "2026-12-01T17:26:41.823Z"
+ },
+ {
+  "minute": 49,
+  "heapMb": 55.6,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3480,
+  "at": "2026-12-01T17:27:40.892Z"
+ },
+ {
+  "minute": 50,
+  "heapMb": 36,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4056,
+  "at": "2026-12-01T17:28:42.677Z"
+ },
+ {
+  "minute": 51,
+  "heapMb": 37,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 4608,
+  "at": "2026-12-01T17:29:41.985Z"
+ },
+ {
+  "minute": 52,
+  "heapMb": 35.6,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5160,
+  "at": "2026-12-01T17:30:40.988Z"
+ },
+ {
+  "minute": 53,
+  "heapMb": 44.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 5736,
+  "at": "2026-12-01T17:31:42.842Z"
+ },
+ {
+  "minute": 54,
+  "heapMb": 40.9,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 264,
+  "at": "2026-12-01T17:32:41.800Z"
+ },
+ {
+  "minute": 55,
+  "heapMb": 38.5,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 816,
+  "at": "2026-12-01T17:33:40.578Z"
+ },
+ {
+  "minute": 56,
+  "heapMb": 51.4,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1392,
+  "at": "2026-12-01T17:34:41.964Z"
+ },
+ {
+  "minute": 57,
+  "heapMb": 46.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 1944,
+  "at": "2026-12-01T17:35:41.134Z"
+ },
+ {
+  "minute": 58,
+  "heapMb": 53,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 2520,
+  "at": "2026-12-01T17:36:42.898Z"
+ },
+ {
+  "minute": 59,
+  "heapMb": 52.6,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3072,
+  "at": "2026-12-01T17:37:42.042Z"
+ },
+ {
+  "minute": 60,
+  "heapMb": 39.2,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3624,
+  "at": "2026-12-01T17:38:41.340Z"
+ },
+ {
+  "minute": 61,
+  "heapMb": 39.3,
+  "domNodes": 141,
+  "unsyncedAnswers": 0,
+  "chars": 3624,
+  "at": "2026-12-01T17:38:44.351Z"
+ }
+]

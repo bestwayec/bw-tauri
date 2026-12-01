@@ -40,4 +40,4 @@ production.
 | macOS Force Quit available (F-02) | IMPLEMENTED BUT UNVERIFIED | B-07 |
 | No restart during an exam from the updater (F-04) | VERIFIED (DOM test) | `UpdateNotifier.dom.test.tsx` |
 | Layouts at 360×640, 768×1024, 1280×720, 1366×768, 1920×1080 | VERIFIED (browser): no horizontal overflow on login, dashboard and writing runner; FAILED usability at 360×640 runner (F-18, open) | `tools/audit/layout-check.cjs`, `docs/screenshots/desktop2/` |
-| 60-minute exam stability | see `DESKTOP_2_PERFORMANCE_REPORT.md` | browser soak |
+| 60-minute exam stability | VERIFIED (browser, mock backend); lab hardware BLOCKED | `docs/evidence/desktop2-exam-soak-60min.json` |

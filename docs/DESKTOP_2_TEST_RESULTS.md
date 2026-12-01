@@ -19,7 +19,7 @@ All results below were produced in this effort. Nothing was skipped or disabled 
 | Windows hook `cargo check --target x86_64-pc-windows-msvc` (isolated crate) | 0 | compiles; 4 key-policy tests pass |
 | Browser/capability and media URL tests (isolated crates) | 0 | 5 + 1 passed; capability test fails on the old file |
 | IndexedDB benchmark (headless Chromium) | 0 | `docs/evidence/desktop2-indexeddb-bench.json` |
-| 60-minute exam soak | see below | `docs/evidence/desktop2-exam-soak-60min.json` |
+| 60-minute exam soak (`tools/audit/exam-soak.spec.ts`) | 0 | passed (rerun; the first attempt failed by timeout, see performance report): heap 32–58 MB, no growth trend, 0 unsynchronized answers |
 
 **Environment limits:** the full Tauri crate does not build in the container (WebKitGTK packages could not be
 installed: the Ubuntu archive returned HTTP 503 through the session proxy), so `cargo check/clippy/test` of the
