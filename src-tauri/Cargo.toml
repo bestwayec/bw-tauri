@@ -54,7 +54,6 @@ objc2-foundation = "0.3"
 [target.'cfg(target_os = "linux")'.dependencies]
 # Persistent Secret Service storage; vendored DBus keeps existing CI dependencies sufficient.
 keyring = { version = "3", default-features = false, features = ["sync-secret-service", "crypto-rust", "vendored"] }
-x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
 
 [features]
 default = ["custom-protocol"]
