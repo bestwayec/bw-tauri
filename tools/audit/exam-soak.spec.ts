@@ -42,6 +42,8 @@ test('exam runner stays stable while a student types for a full session', async 
     const text = await editor.inputValue();
     samples.push({ minute, ...s, chars: text.length, at: new Date().toISOString() });
     console.log(JSON.stringify(samples[samples.length - 1]));
+    // Written every minute so a failed run still leaves its evidence.
+    writeFileSync(process.env.SOAK_OUT || 'test-results/exam-soak.json', JSON.stringify(samples, null, 1));
   };
 
   const words = 'Students increasingly study online because flexible schedules help them balance work and family. ';

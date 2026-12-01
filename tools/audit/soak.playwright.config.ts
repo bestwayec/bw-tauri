@@ -9,5 +9,21 @@ export default defineConfig({
   testDir: '.',
   testMatch: process.env.SOAK_SPEC || 'exam-soak.spec.ts',
   timeout: (minutes + 5) * 60_000,
-  use: { ...base.use, launchOptions: { ...base.use?.launchOptions, args: ['--enable-precise-memory-info'] } },
+  // Own ports so the soak never shares a dev server with other runs, and a
+  // bounded action timeout so a stuck page fails with evidence instead of hanging.
+  use: {
+    ...base.use,
+    baseURL: 'http://127.0.0.1:1431',
+    actionTimeout: 30_000,
+    launchOptions: { ...base.use?.launchOptions, args: ['--enable-precise-memory-info'] },
+  },
+  webServer: [
+    { command: 'npm run mock:server -- --port=3112', url: 'http://127.0.0.1:3112/v1/tests', reuseExistingServer: false },
+    {
+      command: 'npm run dev -- --host 127.0.0.1 --port 1431 --strictPort',
+      url: 'http://127.0.0.1:1431',
+      env: { VITE_API_URL: 'http://127.0.0.1:3112/v1' },
+      reuseExistingServer: false,
+    },
+  ],
 });
