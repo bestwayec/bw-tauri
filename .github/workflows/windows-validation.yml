@@ -173,6 +173,10 @@ jobs:
             if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
           }
           # Uninstall removes the program; report whether user data was kept.
+          # Roaming holds logs; Local holds the WebView2 profile (IndexedDB answer mirror).
+          $dataDirs = @((Join-Path $env:APPDATA 'uz.bestwayec.app'), (Join-Path $env:LOCALAPPDATA 'uz.bestwayec.app'))
+          $before = ($dataDirs | ForEach-Object { "$_=$(Test-Path $_)" }) -join '; '
+          Write-Host "User data before uninstall: $before"
           $uninstaller = Join-Path $installDir 'uninstall.exe'
           if (!(Test-Path $uninstaller)) { throw 'Uninstaller missing' }
           $removal = Start-Process $uninstaller -ArgumentList '/S' -Wait -PassThru
@@ -180,8 +184,8 @@ jobs:
           $deadline = (Get-Date).AddSeconds(30)
           while ((Test-Path $executable) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           if (Test-Path $executable) { throw 'Executable still present after uninstall' }
-          $data = Join-Path $env:APPDATA 'uz.bestwayec.app'
-          $removed = "Silent uninstall removed the program; app data kept: $(Test-Path $data)"
+          $after = ($dataDirs | ForEach-Object { "$_=$(Test-Path $_)" }) -join '; '
+          $removed = "Silent uninstall removed the program; user data after uninstall: $after"
           Write-Host $removed
           Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $removed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
