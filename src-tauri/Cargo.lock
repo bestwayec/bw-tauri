@@ -270,6 +270,7 @@ dependencies = [
  "aes",
  "cipher",
  "ctr",
+ "glob",
  "keyring",
  "objc2-app-kit",
  "objc2-foundation",

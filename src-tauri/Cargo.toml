@@ -32,6 +32,10 @@ cipher = "0.4"
 rand = "0.8"
 sha2 = "0.10"
 
+[dev-dependencies]
+# Parses capability URL scopes exactly as tauri-plugin-opener does.
+glob = "0.3"
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-updater = "2"

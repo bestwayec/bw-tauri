@@ -7,7 +7,9 @@
 //!
 //! It enforces its OWN strict allowlist, so it can never become an open
 //! redirect:
-//! - `https://bestwayec.uz/*`, `https://api.bestwayec.uz/*` (production)
+//! - `https://bestwayec.uz/*`, `https://www.bestwayec.uz/*`,
+//!   `https://api.bestwayec.uz/*` (production login and installer pages)
+//! - `https://github.com/bestwayec/bw-tauri/releases/*` (manual installer)
 //! - `http://localhost:*` / `http://127.0.0.1:*` / `http://[::1]*` (local dev)
 //!
 //! Anything else — including `javascript:`, `data:`, `file:`, userinfo URLs
@@ -17,7 +19,11 @@
 use tauri_plugin_opener::OpenerExt;
 
 /// Exact HTTPS hosts the desktop login flow may open. No subdomains.
-const ALLOWED_HTTPS_HOSTS: &[&str] = &["bestwayec.uz", "api.bestwayec.uz"];
+const ALLOWED_HTTPS_HOSTS: &[&str] = &["bestwayec.uz", "www.bestwayec.uz", "api.bestwayec.uz"];
+
+/// Published installers (the update toast's manual recovery path).
+const RELEASES_HOST: &str = "github.com";
+const RELEASES_PATH: &str = "/bestwayec/bw-tauri/releases/";
 
 /// Loopback hosts allowed over cleartext HTTP (dev only).
 fn is_loopback(host: &str) -> bool {
@@ -57,7 +63,12 @@ fn url_allowed(raw: &str) -> bool {
     }
     let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
     match parsed.scheme() {
-        "https" => ALLOWED_HTTPS_HOSTS.contains(&host.as_str()),
+        "https" => {
+            ALLOWED_HTTPS_HOSTS.contains(&host.as_str())
+                || (host == RELEASES_HOST
+                    && parsed.port().is_none()
+                    && parsed.path().starts_with(RELEASES_PATH))
+        }
         "http" => is_loopback(&host),
         _ => false,
     }
@@ -84,6 +95,64 @@ mod tests {
             "https://bestwayec.uz/oauth/desktop?device=abc&state=def&code_challenge=ghi&code_challenge_method=S256&redirect=bestway-exam%3A%2F%2Fauth%2Fcallback"
         ));
         assert!(url_allowed("https://api.bestwayec.uz/v1/auth/me"));
+    }
+
+    #[test]
+    fn allows_the_published_installer_page_only() {
+        assert!(url_allowed(
+            "https://github.com/bestwayec/bw-tauri/releases/download/v2.0.0/Bestway.App_2.0.0_x64-setup.exe"
+        ));
+        assert!(!url_allowed(
+            "https://github.com/evil/repo/releases/download/x.exe"
+        ));
+        assert!(!url_allowed(
+            "https://github.com/bestwayec/bw-tauri/../../evil/releases/x"
+        ));
+        assert!(!url_allowed(
+            "https://github.com:8443/bestwayec/bw-tauri/releases/x"
+        ));
+    }
+
+    /// One unparsable `opener:allow-open-url` entry makes Tauri reject the
+    /// whole scope, so `openUrl` failed for every URL (`http://localhost:**`
+    /// is not a valid glob). Parse every entry exactly as the plugin does.
+    #[test]
+    fn opener_capability_url_patterns_parse_and_stay_narrow() {
+        for (name, raw) in [
+            ("default.json", include_str!("../capabilities/default.json")),
+            ("mobile.json", include_str!("../capabilities/mobile.json")),
+        ] {
+            let caps: serde_json::Value = serde_json::from_str(raw).unwrap();
+            let opener = caps["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["identifier"] == "opener:allow-open-url")
+                .unwrap_or_else(|| panic!("{name}: no opener scope"));
+            let patterns: Vec<glob::Pattern> = opener["allow"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    let url = entry["url"].as_str().unwrap();
+                    glob::Pattern::new(url)
+                        .unwrap_or_else(|e| panic!("{name}: invalid opener pattern {url}: {e}"))
+                })
+                .collect();
+            let allowed = |u: &str| patterns.iter().any(|p| p.matches(u));
+            assert!(allowed(
+                "https://bestwayec.uz/oauth/desktop?device=a&state=b"
+            ));
+            assert!(allowed(
+                "https://github.com/bestwayec/bw-tauri/releases/download/v2.0.0/Bestway.App_2.0.0_x64-setup.exe"
+            ));
+            assert!(allowed("http://localhost:3005/oauth/desktop?device=a"));
+            assert!(
+                !allowed("https://evil.test/"),
+                "{name} must not open arbitrary sites"
+            );
+            assert!(!allowed("https://bestwayec.uz.evil.test/"));
+        }
     }
 
     #[test]
