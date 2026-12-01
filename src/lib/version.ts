@@ -48,6 +48,9 @@ export interface SignedUpdate {
   downloadAndInstall: (
     onEvent?: (e: { event: string; data?: unknown }) => void,
   ) => Promise<void>;
+  /** Separate download/install (plugin-updater 2.x) lets an exam hold the install. */
+  download?: (onEvent?: (e: { event: string; data?: unknown }) => void) => Promise<void>;
+  install?: () => Promise<void>;
 }
 
 /** Runtime app version via Tauri, bundled constant otherwise. Never throws. */
