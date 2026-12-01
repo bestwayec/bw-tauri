@@ -229,10 +229,7 @@ pub fn run() {
         // `string[]` payload `onOpenUrl` expects. Emitting that event by hand
         // here sent a bare string and broke the listener, so only the
         // app-owned `single-instance` event (always an array) is sent.
-        let urls: Vec<String> = args
-            .into_iter()
-            .filter(|a| is_callback_arg(a))
-            .collect();
+        let urls: Vec<String> = args.into_iter().filter(|a| is_callback_arg(a)).collect();
         if !urls.is_empty() {
             let _ = app.emit("single-instance", urls);
         }
@@ -399,10 +396,14 @@ mod tests {
 
     #[test]
     fn forwards_only_app_scheme_arguments() {
-        assert!(is_callback_arg("bestway-exam://auth/callback?code=1&state=s"));
+        assert!(is_callback_arg(
+            "bestway-exam://auth/callback?code=1&state=s"
+        ));
         assert!(is_callback_arg("bestway://auth/callback?code=1"));
         assert!(is_callback_arg("BestwayApp://auth?code=1"));
-        assert!(!is_callback_arg(r"C:\Program Files\Bestway App\bestway-app.exe"));
+        assert!(!is_callback_arg(
+            r"C:\Program Files\Bestway App\bestway-app.exe"
+        ));
         assert!(!is_callback_arg("--flag"));
         assert!(!is_callback_arg("https://bestwayec.uz"));
     }

@@ -247,7 +247,10 @@ fn scrub_legacy_files(dir: &Path) -> bool {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
-                eprintln!("[session] could not remove legacy session file: {}", e.kind());
+                eprintln!(
+                    "[session] could not remove legacy session file: {}",
+                    e.kind()
+                );
                 removed = false;
             }
         }
@@ -263,17 +266,19 @@ fn persist_protected(secrets: &dyn SecretStore, data: &SessionData) -> Persisten
         return Persistence::MemoryOnly;
     };
     let verified = match secrets.set(&raw) {
-        Ok(()) => match secrets.get() {
-            Ok(Some(stored)) if stored == raw => true,
-            Ok(_) => {
-                eprintln!("[session] credential store did not return the written session; memory-only");
-                false
+        Ok(()) => {
+            match secrets.get() {
+                Ok(Some(stored)) if stored == raw => true,
+                Ok(_) => {
+                    eprintln!("[session] credential store did not return the written session; memory-only");
+                    false
+                }
+                Err(e) => {
+                    eprintln!("[session] credential store read-back failed; memory-only: {e}");
+                    false
+                }
             }
-            Err(e) => {
-                eprintln!("[session] credential store read-back failed; memory-only: {e}");
-                false
-            }
-        },
+        }
         Err(e) => {
             eprintln!("[session] protected credential store unavailable; memory-only: {e}");
             false
@@ -672,8 +677,7 @@ mod tests {
         }
 
         fn legacy_exists(&self) -> bool {
-            legacy_session_file(&self.dir).exists()
-                || self.dir.join("session.json.tmp").exists()
+            legacy_session_file(&self.dir).exists() || self.dir.join("session.json.tmp").exists()
         }
     }
 
@@ -992,14 +996,11 @@ mod tests {
     }
 
     fn tokens_on_disk(dir: &Path) -> bool {
-        std::fs::read_dir(dir)
-            .unwrap()
-            .flatten()
-            .any(|entry| {
-                std::fs::read_to_string(entry.path())
-                    .map(|text| text.contains("synthetic-refresh") || text.contains("synthetic-access"))
-                    .unwrap_or(false)
-            })
+        std::fs::read_dir(dir).unwrap().flatten().any(|entry| {
+            std::fs::read_to_string(entry.path())
+                .map(|text| text.contains("synthetic-refresh") || text.contains("synthetic-access"))
+                .unwrap_or(false)
+        })
     }
 
     #[test]
@@ -1030,12 +1031,18 @@ mod tests {
         store.store(synthetic_session()).unwrap();
         assert_eq!(store.snapshot(), synthetic_session());
         assert_eq!(store.persistence(), Persistence::MemoryOnly);
-        assert!(!tokens_on_disk(&fixture.dir), "no plaintext token may reach disk");
+        assert!(
+            !tokens_on_disk(&fixture.dir),
+            "no plaintext token may reach disk"
+        );
         assert!(!fixture.legacy_exists());
 
         let relaunched = fixture.store_with(Box::new(UnavailableSecret), SessionData::default());
         relaunched.init_app_dir(fixture.dir.clone());
-        assert!(relaunched.snapshot().is_empty(), "memory-only sessions end with the process");
+        assert!(
+            relaunched.snapshot().is_empty(),
+            "memory-only sessions end with the process"
+        );
         assert_eq!(relaunched.persistence(), Persistence::MemoryOnly);
     }
 
@@ -1055,7 +1062,11 @@ mod tests {
         let secret = MemorySecret::default();
         let store = fixture.store_with(Box::new(secret.clone()), SessionData::default());
         store.init_app_dir(fixture.dir.clone());
-        assert_eq!(store.snapshot(), synthetic_session(), "upgrade keeps the user signed in");
+        assert_eq!(
+            store.snapshot(),
+            synthetic_session(),
+            "upgrade keeps the user signed in"
+        );
         assert_eq!(store.persistence(), Persistence::Native);
         assert!(!fixture.legacy_exists());
         let stored: SessionData = serde_json::from_str(&secret.get().unwrap().unwrap()).unwrap();
@@ -1066,7 +1077,11 @@ mod tests {
     fn legacy_plaintext_session_is_deleted_even_without_a_protected_store() {
         let fixture = SessionFixture::new();
         fixture.write_legacy(&synthetic_session());
-        std::fs::write(fixture.dir.join("session.json.tmp"), b"{\"refresh_token\":\"synthetic-refresh\"}").unwrap();
+        std::fs::write(
+            fixture.dir.join("session.json.tmp"),
+            b"{\"refresh_token\":\"synthetic-refresh\"}",
+        )
+        .unwrap();
         let store = fixture.store_with(Box::new(UnavailableSecret), SessionData::default());
         store.init_app_dir(fixture.dir.clone());
         // This run keeps working; the plaintext copy is gone for good.
@@ -1081,11 +1096,16 @@ mod tests {
         let fixture = SessionFixture::new();
         let secret = MemorySecret::default();
         let current = synthetic_session();
-        secret.set(&serde_json::to_string(&current).unwrap()).unwrap();
+        secret
+            .set(&serde_json::to_string(&current).unwrap())
+            .unwrap();
         let mut stale = synthetic_session();
         stale.refresh_token = Some("stale-refresh".into());
         fixture.write_legacy(&stale);
-        assert_eq!(load_session(&secret, &fixture.dir), (current, Persistence::Native));
+        assert_eq!(
+            load_session(&secret, &fixture.dir),
+            (current, Persistence::Native)
+        );
         assert!(!fixture.legacy_exists());
     }
 
