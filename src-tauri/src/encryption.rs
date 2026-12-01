@@ -288,6 +288,24 @@ pub fn encrypt_stream_to_file<R: Read>(
     Ok(bytes_written)
 }
 
+/// Largest offline video accepted (the webview can ask for any URL, so the
+/// native side bounds disk use itself).
+const MAX_OFFLINE_VIDEO_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+/// Hosts that serve BestWay media: the production site/API plus the API host
+/// this build was configured for.
+fn media_host_allowed(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    if ["bestwayec.uz", "www.bestwayec.uz", "api.bestwayec.uz"].contains(&host.as_str()) {
+        return true;
+    }
+    option_env!("BESTWAY_API_URL")
+        .or(option_env!("VITE_API_URL"))
+        .and_then(|raw| url::Url::parse(raw.trim()).ok())
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+        .is_some_and(|configured| configured == host)
+}
+
 fn download_url(raw: &str, allow_loopback: bool) -> Result<url::Url, String> {
     let parsed = url::Url::parse(raw).map_err(|_| "UNSAFE_MEDIA_URL")?;
     let loopback = match parsed.host() {
@@ -296,10 +314,12 @@ fn download_url(raw: &str, allow_loopback: bool) -> Result<url::Url, String> {
         Some(url::Host::Ipv6(address)) => address.is_loopback(),
         None => false,
     };
+    let trusted_https =
+        parsed.scheme() == "https" && parsed.host_str().is_some_and(media_host_allowed);
     if raw.chars().any(char::is_control)
         || !parsed.username().is_empty()
         || parsed.password().is_some()
-        || !(parsed.scheme() == "https" || allow_loopback && parsed.scheme() == "http" && loopback)
+        || !(trusted_https || allow_loopback && parsed.scheme() == "http" && loopback)
     {
         return Err("UNSAFE_MEDIA_URL".into());
     }
@@ -314,6 +334,8 @@ pub async fn download_and_encrypt_video(url: &str, dest_path: &Path) -> Result<u
 
     let client = reqwest::Client::builder()
         .https_only(destination.scheme() == "https")
+        // Media never needs to leave the trusted host it was requested from.
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(7200)) // 2 hour budget for large video downloads
         .build()
         .map_err(|e| format!("HTTP client build failed: {e}"))?;
@@ -332,6 +354,9 @@ pub async fn download_and_encrypt_video(url: &str, dest_path: &Path) -> Result<u
     }
 
     let total_len = response.content_length().unwrap_or(0);
+    if total_len > MAX_OFFLINE_VIDEO_BYTES {
+        return Err("MEDIA_TOO_LARGE".into());
+    }
 
     let mut iv = [0u8; 16];
     rand::rngs::OsRng.fill_bytes(&mut iv);
@@ -352,6 +377,9 @@ pub async fn download_and_encrypt_video(url: &str, dest_path: &Path) -> Result<u
         .await
         .map_err(|e| format!("Network stream error: {e}"))?
     {
+        if bytes_written + chunk.len() as u64 > MAX_OFFLINE_VIDEO_BYTES {
+            return Err("MEDIA_TOO_LARGE".into());
+        }
         let mut chunk_vec = chunk.to_vec();
         cipher.apply_keystream(&mut chunk_vec);
         out_file
@@ -429,9 +457,15 @@ pub mod tests {
 
     #[test]
     fn video_downloads_require_tls_except_development_loopback() {
-        assert!(download_url("https://cdn.example.test/video.mp4", false).is_ok());
+        assert!(download_url("https://api.bestwayec.uz/media/video.mp4", false).is_ok());
+        assert!(download_url("https://bestwayec.uz/media/video.mp4", false).is_ok());
         assert!(download_url("http://127.0.0.1:3101/video.mp4", true).is_ok());
         for raw in [
+            // Only BestWay media hosts: the command must not fetch arbitrary URLs.
+            "https://cdn.example.test/video.mp4",
+            "https://bestwayec.uz.evil.test/video.mp4",
+            "https://169.254.169.254/latest/meta-data",
+            "http://api.bestwayec.uz/media/video.mp4",
             "http://cdn.example.test/video.mp4",
             "file:///tmp/video",
             "https://user:pass@cdn.example.test/video",
