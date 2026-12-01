@@ -79,7 +79,9 @@ jobs:
           $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $installed = (Get-Item $executable).VersionInfo.ProductVersion
           if ($installed -notlike "$expected*") { throw "Upgrade left version $installed, expected $expected" }
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Upgrade v1.0.12 -> $installed into a path with spaces and Unicode: OK"
+          $upgrade = "Upgrade v1.0.12 -> $installed into a path with spaces and Unicode: OK"
+          Write-Host $upgrade
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $upgrade
           $startup = [Diagnostics.Stopwatch]::StartNew()
           $app = Start-Process $executable -PassThru
           try {
@@ -165,6 +167,7 @@ jobs:
             if (!$second.WaitForExit(20000)) { throw 'A second launch did not exit (single-instance handoff)' }
             $app.Refresh()
             if ($app.HasExited) { throw 'The running instance exited when launched a second time' }
+            Write-Host 'Second launch handed over to the running instance: OK'
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'Second launch handed over to the running instance: OK'
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
@@ -178,7 +181,9 @@ jobs:
           while ((Test-Path $executable) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           if (Test-Path $executable) { throw 'Executable still present after uninstall' }
           $data = Join-Path $env:APPDATA 'uz.bestwayec.app'
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Silent uninstall removed the program; app data kept: $(Test-Path $data)"
+          $removed = "Silent uninstall removed the program; app data kept: $(Test-Path $data)"
+          Write-Host $removed
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $removed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: bestway-windows-x64-validation
