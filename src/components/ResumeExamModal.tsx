@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSessionStore } from "@/lib/session-store";
-import { getAttemptSession } from "@/lib/exam-sessions";
+import { getAttemptSession, type ExamAttemptSession } from "@/lib/exam-sessions";
 import { getTestAttemptSession } from "@/lib/tests";
 import { readPendingAnswers, clearAttemptCache } from "@/lib/offline-exam";
 import type { MockExamListItem, MockStartResult, MockSkill } from "@/lib/mocks";
@@ -100,6 +100,22 @@ export function getSessionDeadline(session: ActiveExamSession): string | null {
   );
 }
 
+/**
+ * The cached start payload with the server's CURRENT timing. A teacher may have
+ * extended the attempt or the exam window may have closed since the local copy
+ * was saved; resuming must follow the server, not the copy.
+ */
+export function withServerTiming(start: MockStartResult, server: Partial<ExamAttemptSession>): MockStartResult {
+  const has = (key: keyof ExamAttemptSession) => Object.prototype.hasOwnProperty.call(server, key);
+  return {
+    ...start,
+    deadlineAt: has("deadlineAt") ? server.deadlineAt ?? null : start.deadlineAt,
+    overallDeadlineAt: has("overallDeadlineAt") ? server.overallDeadlineAt ?? null : start.overallDeadlineAt,
+    sectionDeadlines: has("sectionDeadlines") ? server.sectionDeadlines ?? null : start.sectionDeadlines,
+    serverTime: server.serverTime ?? start.serverTime,
+  };
+}
+
 export function isSessionExpired(session: ActiveExamSession, now = Date.now()): boolean {
   const deadline = getSessionDeadline(session);
   if (!deadline) return false;
@@ -170,6 +186,7 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
     isExamActive ? null : getActiveExamSession(useSessionStore.getState().profile?.id),
   );
   const [dismissed, setDismissed] = useState(false);
+  const serverTimingRef = useRef<{ attemptId: string; start: MockStartResult } | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [verification, setVerification] = useState<VerificationState>({
     checking: true,
@@ -280,11 +297,15 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
                 return;
               }
 
-              // Server-authoritative deadline check with server clock skew
+              // Server-authoritative deadline check with server clock skew. The
+              // runner resumes with these server deadlines (see withServerTiming).
+              const serverStart = withServerTiming(session.start as MockStartResult, serverAttempt);
+              serverTimingRef.current = { attemptId: session.start.attemptId, start: serverStart };
+              const serverDeadline = getSessionDeadline({ ...session, start: serverStart } as ActiveExamSession);
               let serverExpired = expired;
-              if (serverAttempt.deadlineAt && serverAttempt.serverTime) {
+              if (serverDeadline && serverAttempt.serverTime) {
                 const serverTimeMs = Date.parse(serverAttempt.serverTime);
-                const deadlineMs = Date.parse(serverAttempt.deadlineAt);
+                const deadlineMs = Date.parse(serverDeadline);
                 if (!Number.isNaN(serverTimeMs) && !Number.isNaN(deadlineMs)) {
                   const skew = serverTimeMs - Date.now();
                   const remainingMs = deadlineMs - (Date.now() + skew);
@@ -790,7 +811,8 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
               if (active.kind === "test") {
                 onResumeTest?.(active.test, active.start);
               } else {
-                onResume(active.mock, active.start, active.chosen);
+                const verified = serverTimingRef.current?.attemptId === active.start.attemptId ? serverTimingRef.current.start : null;
+                onResume(active.mock, verified ?? active.start, active.chosen);
               }
             }}
             className={`rounded-xl px-5 py-2 text-xs font-bold transition-all ${

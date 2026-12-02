@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getActiveMockSession,
   getActiveExamSession,
@@ -169,4 +169,21 @@ it('calculates deadline for standard tests using durationMinutes and startedAt',
     start: { ...testSession.start, startedAt: oldStartedAt },
   };
   expect(isSessionExpired(expiredTestSession)).toBe(true);
+});
+
+describe("resume follows the server's current timing", () => {
+  it("replaces the cached deadlines with the server's (extension or early close)", async () => {
+    const { withServerTiming } = await import("./ResumeExamModal");
+    const cached = { attemptId: "a", deadlineAt: "2026-12-02T10:00:00Z", overallDeadlineAt: "2026-12-02T10:00:00Z", sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "2026-12-02T09:00:00Z" } as never;
+    const extended = withServerTiming(cached, { deadlineAt: "2026-12-02T10:05:00Z", overallDeadlineAt: "2026-12-02T10:05:00Z", sectionDeadlines: { reading: "2026-12-02T10:05:00Z" }, serverTime: "2026-12-02T09:30:00Z" });
+    expect(extended).toMatchObject({ deadlineAt: "2026-12-02T10:05:00Z", sectionDeadlines: { reading: "2026-12-02T10:05:00Z" }, serverTime: "2026-12-02T09:30:00Z" });
+    const closed = withServerTiming(cached, { deadlineAt: "2026-12-02T09:31:00Z", overallDeadlineAt: "2026-12-02T09:31:00Z", sectionDeadlines: null, serverTime: "2026-12-02T09:30:00Z" });
+    expect(closed).toMatchObject({ deadlineAt: "2026-12-02T09:31:00Z", overallDeadlineAt: "2026-12-02T09:31:00Z", sectionDeadlines: null });
+  });
+
+  it("keeps cached values the server did not send", async () => {
+    const { withServerTiming } = await import("./ResumeExamModal");
+    const cached = { attemptId: "a", deadlineAt: "2026-12-02T10:00:00Z", overallDeadlineAt: null, sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "x" } as never;
+    expect(withServerTiming(cached, { deadlineAt: "2026-12-02T10:00:00Z", serverTime: "y" })).toMatchObject({ sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "y" });
+  });
 });
