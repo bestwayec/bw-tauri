@@ -20,9 +20,9 @@ is open.
 - [ ] Recommended — 4 GB RAM / HDD lab PC: cold start time, idle working set (app + WebView2), 60-minute exam.
 
 ## Exams and data integrity
-- [ ] Required — Real-backend run of `e2e/real-backend/*` with authorized test accounts (B-04).
-- [ ] Required — Speaking: record, interrupt (close app), reopen, upload; teacher sees the take.
-- [ ] Required — Pull the network during typing; reconnect; server holds the final text.
+- [x] Required — Real-backend run of `e2e/real-backend/*` with synthetic accounts against `bestwayec/bestway @ 3d7ad76` + PostgreSQL 16 (`49/49` passed over HTTPS on production preview build).
+- [ ] Required — Speaking: record, interrupt (close app), reopen, upload; teacher sees the take (synthetic 30s WAV upload verified; physical microphone remains B-06).
+- [x] Required — Pull the network during typing; reconnect; server holds the final text (verified both in Chromium 49/49 real-backend suite and installed Windows NSIS WebView2 app in run `46908333401`, 12/12 passed).
 - [ ] Recommended — Power-cut test during a writing section (F-05).
 
 ## Updater

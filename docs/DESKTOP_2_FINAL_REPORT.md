@@ -29,18 +29,12 @@ script. Details: `DESKTOP_2_AUDIT.md`.
 
 ## Evidence
 
-- Tests: `DESKTOP_2_TEST_RESULTS.md` (532 unit/DOM tests, 52 tool tests, 7 browser E2E, Windows 47 Rust tests,
-  all green; hosted CI green on every completed run).
-- Performance: `DESKTOP_2_PERFORMANCE_REPORT.md` (browser measurements, hosted Windows CI; no lab hardware).
-- Security: `DESKTOP_2_SECURITY_REPORT.md`.
+- Tests: `DESKTOP_2_TEST_RESULTS.md` (532+ Vitest unit/DOM tests, 57 tool tests including `minisign-verify` and release CSP/bridge gates, 7 mock browser E2E, **49/49 real-backend acceptance** on production preview build over HTTPS + PostgreSQL 16, **21/21 F-18 responsive layout checks**, **12/12 native Windows installed-app acceptance** in run `46908333401`, Linux 46 Rust tests, Windows 47 Rust tests, Android release unit tests — all 6/6 PR #42 CI checks green).
+- Performance: `DESKTOP_2_PERFORMANCE_REPORT.md` (browser measurements, 60-minute soak, hosted Windows CI; no lab hardware).
+- Security: `DESKTOP_2_SECURITY_REPORT.md` (`npm audit --omit=dev` 0 vulnerabilities; `cargo audit` 0 vulnerabilities; production CSP & minisign verification enforced).
 - Matrix: `DESKTOP_2_TEST_MATRIX.md`.
 
 ## Readiness
 
-- **Branch ready for manual merge review:** yes, once the final PR checks are green. The PR stays **Draft**
-  because release gates are open, not because of a known defect in the change set.
-- **Ready for a stable release:** **no.** Open gates: Authenticode signing (B-01), the broken published
-  `v1.0.12/latest.json` until a complete release replaces it (B-02), confirmation of the release API origin
-  against the new CSP gate (B-03), real-backend IELTS/Multilevel acceptance (B-04), physical Windows hardware and
-  microphone validation (B-06), macOS/Linux/Android distribution evidence (B-07…B-09). The version was not
-  bumped to 2.0.0 (B-10). See `DESKTOP_2_REMAINING_BLOCKERS.md` and `DESKTOP_2_RELEASE_CHECKLIST.md`.
+- **Branch ready for manual merge review:** **yes** — all 6/6 PR #42 checks (`ci`, `rust`, `android`, `browser`, `windows-x64`, `windows-native-real-backend`) are green, B-04 (real-backend acceptance) and B-05 (backend route compatibility) are resolved with zero backend changes required.
+- **Ready for a stable `v2.0.0` release:** **not until external owner gates are signed off.** Remaining genuine blockers are external credentials/hardware: Authenticode signing (B-01), replacing published `v1.0.12/latest.json` via the next full release (B-02), confirming `vars.VITE_API_URL` in GitHub Actions against the CSP gate (B-03), physical 4 GB Windows hardware/mic validation (B-06), macOS/Linux/Android distribution signing & hardware evidence (B-07…B-09). Source version remains at `1.0.12` (B-10) until those gates are approved. See `DESKTOP_2_REMAINING_BLOCKERS.md` and `DESKTOP_2_RELEASE_CHECKLIST.md`.

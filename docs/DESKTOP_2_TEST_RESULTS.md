@@ -35,24 +35,33 @@ whole crate ran on GitHub-hosted runners. No Android SDK in the container (Andro
 | fc3dbf9 | success | success | success |
 | f18635d | success (incl. new `cargo fmt --check`) | success | success |
 | 3c2c8c7 | success | success | success |
-| 4f71dbf / 08e0594 | success | success | success (details below) |
+| `4f71dbf` / `08e0594` | success | success | success |
+| `4a47e43` (final code) | success (`ci`, `rust`, `android`) | success (`browser`) | success (`windows-x64` + `windows-native-real-backend` **12/12**) |
 
-Windows validation details (run 46683398067, `windows-latest`):
-- Rust: 47 passed (baseline `main`: 41).
-- Published `v1.0.12` installer installed silently into `…\Bestway Native Acceptance Oʻzbek`, then the
-  candidate installed over it. Both are version 1.0.12 because the version was not bumped, so this proves
-  reinstall over the published build in a Unicode/space path, **not** a version-number upgrade.
-- First window 277 ms; host process working set 27.2 MiB; WebView2 ready 695 ms.
-- A second launch exits and hands over to the running instance.
-- Silent uninstall removes the program and **keeps** `%LOCALAPPDATA%\uz.bestwayec.app` (WebView2 profile with
-  the IndexedDB answer mirror). `%APPDATA%\uz.bestwayec.app` did not exist before or after (not created during
-  the short launch).
+## Real-backend acceptance (`bestwayec/bestway @ 3d7ad76` + PostgreSQL 16)
 
-Windows Rust tests run against the real Windows Credential Manager (`session.rs` native tests).
+- **Production preview build over HTTPS (`e2e/real-backend/desktop-acceptance.cjs`)**: **49/49 passed**, 0 failed, 0 lingering Chromium processes. Covers registration, groups/invite codes, Multilevel Writing autosave + offline crash recovery + assignment linkage, Speaking timed window + rejection of short take + 30s WAV upload/storage, IELTS Reading scoring + authenticated Listening audio streaming, timed exam server deadline auto-submit, exam history, teacher grading + cross-teacher 403/404 isolation, Vocabulary Studio, Live 6-digit PIN room join, account switching isolation, and replacement backend routes.
+- **F-18 responsive exam layout (`tools/audit/exam-layout-check.cjs`)**: **21/21 passed** (`360×640`, `390×844`, `768×1024`, `1024×768`, `1280×720`, `1366×768`, `1920×1080` across Reading DTM, Reading CDI, and Writing) — `0 px` horizontal overflow and 100% reachability.
+- **Local Rust & Android QA (Ubuntu 24.04)**: `cargo fmt --check`, `cargo clippy`, `cargo test` (**46/46 passed**); `gradle :app:testReleaseUnitTest --no-daemon` (**BUILD SUCCESSFUL**); `node --test tools/*.test.mjs` (**57/57 passed**); `npm run test:e2e` (**7/7 passed**); `npm audit --omit=dev` (**0 vulnerabilities**).
 
-## Not executed
+## Native Windows real-backend acceptance (installed NSIS app, run `46908333401`)
 
-- Real-backend E2E (`e2e/real-backend/*`): backend unreachable from the session; no authorized test accounts (B-04).
-- Physical-device tests (microphone, headphones, multi-monitor, power cut, 4 GB HDD PC) (B-06).
-- macOS and Linux desktop install tests (B-07, B-08).
-- Android signed-upgrade test (B-09).
+- **Job**: `windows-native-real-backend` on `windows-latest` (`4a47e43`), **12/12 passed**, `Uninstall exit 0`.
+- Installed NSIS build into Unicode/space path (`Bestway Native Oʻzbek\bestway-app.exe`), connected via WebView2 CDP (`additionalBrowserArgs` in test-only overlay) against real Django + PostgreSQL 16 over HTTPS (`https://bestway-native.test`):
+  - Real sign-in over HTTPS, verified all API traffic goes exclusively to configured HTTPS origin.
+  - Native Writing autosave persisted to PostgreSQL.
+  - Offline edit while TLS proxy stopped showed `Retry saving` (never `Saved`), followed by hard process kill (`taskkill /F`).
+  - Restart restored session via Windows Credential Manager, offered Resume dialog, restored offline text from local IndexedDB (`strict` durability), synced full text to PostgreSQL on reconnect, and recorded final submission (`status: grading`).
+- **Unsigned test-only installer artifact**: `https://github.com/bestwayec/bw-tauri/actions/runs/46908333401/artifacts/15619470974`
+- **Native acceptance evidence artifact**: `https://github.com/bestwayec/bw-tauri/actions/runs/46908333401/artifacts/15619845752`
+
+Windows installer validation details (`windows-validation.yml`, `windows-latest`):
+- Rust: 47 passed (baseline `main`: 41), against real Windows Credential Manager.
+- Published `v1.0.12` installer installed silently into `…\Bestway Native Acceptance Oʻzbek`, then candidate reinstalled over it; first window ~277 ms; host working set ~27.2 MiB; single-instance handover verified; silent uninstall removes program and preserves `%LOCALAPPDATA%\uz.bestwayec.app`.
+
+## Not executed (requires physical hardware / external credentials)
+
+- Physical-device tests (4 GB RAM / HDD Windows 10 PC, real microphone/headphones, multi-monitor, power cut) (B-06).
+- macOS Developer ID signing and hardware validation (B-07).
+- Linux desktop AppImage/DEB install and PipeWire/PulseAudio microphone tests (B-08).
+- Android signed-APK upgrade test (B-09).

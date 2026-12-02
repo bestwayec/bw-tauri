@@ -9,21 +9,21 @@
 |---|---|---|
 | 0 Sync | Done | Local = `origin/main`; no local changes; CI green on `main`; last stable `v1.0.12`; open PRs: none. |
 | 1 Source audit | Done | Findings F-01…F-15 in `DESKTOP_2_AUDIT.md`. |
-| 2 Backend compatibility | Done (static) | 51 desktop call sites compared with Django routes; live API unreachable (B-04). |
-| 3 Windows installer | Done (CI) | Explicit per-user NSIS, embedded WebView2 bootstrapper, upgrade/Unicode/single-instance/uninstall CI. Authenticode: B-01. |
-| 4 Auth/session | Reviewed | No defect found; existing tests pass on Windows Credential Manager in CI. |
-| 5 Exam engine | Reviewed + F-11 | Server-ack gated **Saved**, duplicate-submit guards verified; real-backend matrix blocked. |
-| 6 Offline integrity | Done | F-05 strict durability, F-06 store performance, F-11 essay double-writer. |
-| 7 Listening/Writing/Speaking | Partly | Writing fixes (F-11); speaking durability (F-05); physical devices blocked. |
+| 2 Backend compatibility | Done (verified) | Verified live against `bestwayec/bestway @ 3d7ad76` + PostgreSQL 16 (49/49 passed); B-04 & B-05 resolved with no backend PR required. |
+| 3 Windows installer | Done (CI + native) | Explicit per-user NSIS, embedded WebView2 bootstrapper, upgrade/Unicode/single-instance/uninstall CI, plus 12/12 native WebView2 real-backend acceptance (run `46908333401`). Authenticode: B-01. |
+| 4 Auth/session | Done (verified) | Real-backend sign-in, logout, account switching, and Windows Credential Manager crash-recovery verified natively. |
+| 5 Exam engine | Done (verified) | Server-ack gated **Saved**, duplicate-submit guards, resume server deadlines, assignment linkage, IELTS/Multilevel/Live PIN verified against real backend. |
+| 6 Offline integrity | Done (verified) | F-05 strict durability, F-06 store performance, F-11 essay double-writer; crash recovery verified both in Chromium and installed Windows WebView2. |
+| 7 Listening/Writing/Speaking | Verified (synthetic) | Writing, Listening authenticated media stream, and Speaking 30s WAV upload verified against real backend; physical devices remain B-06. |
 | 8 Exam mode | Done | F-01 Linux, F-02 macOS, F-03 Windows. |
-| 9 Security | Done | F-07 CSP + release gate, F-08 opener scope, F-09 media download; npm audit 0. |
-| 10 Performance | Done (browser/CI) | IndexedDB benchmark, 60-minute browser soak, Windows CI startup; no lab hardware. |
-| 11 UI/UX | Minimal | Only the alerts from F-10 and the update toast states; no redesign. |
-| 12 Cross-platform | Partly | Linux/Windows/Android CI; macOS/Linux desktop/devices blocked. |
-| 13 Updater/release | Done (analysis) | F-04; F-13 manifest history; pipeline already aggregates and verifies. No version bump (B-10). |
-| 14 Tests/CI | Done | See `DESKTOP_2_TEST_RESULTS.md`; `cargo fmt --check` added to CI. |
-| 15 Review | Done | Diff reviewed; see final report. |
-| 16 PR | Draft | PR stays Draft while release gates are open. |
+| 9 Security | Done | F-07 CSP + release gate, F-08 opener scope, F-09 media download, `minisign-verify.mjs`, `VITE_E2E_ACCEPTANCE_BRIDGE` release guard; npm/cargo audit 0. |
+| 10 Performance | Done (browser/CI) | IndexedDB benchmark, 60-minute browser soak, Windows CI startup; no physical 4 GB lab hardware (B-06). |
+| 11 UI/UX | Done | F-18 responsive exam layout verified 21/21 (`360×640`–`1920×1080`, `0 px` overflow). |
+| 12 Cross-platform | Partly | Linux/Windows/Android CI green; macOS/Linux desktop/devices remain B-07/B-08/B-09. |
+| 13 Updater/release | Done | F-04; F-13 manifest history; `minisign-verify.mjs` verifies signatures against app pubkey. Version stays `1.0.12` (B-10) until owner release gates pass. |
+| 14 Tests/CI | Done | All 6/6 PR #42 checks green (`ci`, `rust`, `android`, `browser`, `windows-x64`, `windows-native-real-backend`). |
+| 15 Review | Done | Diff reviewed; see `DESKTOP_2_FINAL_REPORT.md`. |
+| 16 PR | Ready for review | PR #42 stays Draft/unmerged for manual review until release gates are signed off. |
 
 ## Continuation checkpoint
 
