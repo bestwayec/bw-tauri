@@ -30,7 +30,8 @@ async def main(cert, key, listen_port, backend_port):
     async def handle(client_reader, client_writer):
         try:
             backend_reader, backend_writer = await asyncio.open_connection("127.0.0.1", backend_port)
-        except OSError:
+        except OSError as exc:
+            print(f"tls-proxy backend connect failed (127.0.0.1:{backend_port}): {exc}", file=sys.stderr, flush=True)
             client_writer.close()
             return
         await asyncio.gather(pipe(client_reader, backend_writer), pipe(backend_reader, client_writer))

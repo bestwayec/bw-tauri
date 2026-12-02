@@ -81,12 +81,9 @@ jobs:
           python manage.py seed_multilevel_writing_speaking
           if ($LASTEXITCODE -ne 0) { throw 'seed failed' }
 
-      - name: Start the backend and trust a throwaway TLS certificate for bestway-native.test
+      - name: Trust a throwaway TLS certificate for bestway-native.test
         shell: pwsh
         run: |
-          $log = Join-Path $env:RUNNER_TEMP 'django.log'
-          Start-Process -FilePath python -ArgumentList 'manage.py','runserver','127.0.0.1:8011','--noreload' `
-            -WorkingDirectory 'bestway-backend/backend-django' -RedirectStandardOutput $log -RedirectStandardError "$log.err" -WindowStyle Hidden
           $certDir = Join-Path $env:RUNNER_TEMP 'native-cert'
           python e2e/native/make-test-cert.py $certDir
           certutil -addstore -f Root (Join-Path $certDir 'cert.der')
@@ -94,9 +91,6 @@ jobs:
           Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`n127.0.0.1 bestway-native.test"
           "CERT_DIR=$certDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "NODE_EXTRA_CA_CERTS=$certDir\cert.pem" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          for ($i = 0; $i -lt 60; $i++) {
-            try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8011/v1/desktop-version | Out-Null; break } catch { Start-Sleep -Seconds 1 }
-          }
 
       - run: npm ci --include=dev
 
@@ -114,24 +108,67 @@ jobs:
       - name: Install, then drive the installed app's WebView2 against the real backend
         shell: pwsh
         run: |
-          $installer = Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe | Select-Object -First 1
+          $log = Join-Path $env:RUNNER_TEMP 'django.log'
+          $errLog = "$log.err"
+          $django = Start-Process -FilePath python -ArgumentList 'manage.py','runserver','127.0.0.1:8011','--noreload' `
+            -WorkingDirectory 'bestway-backend/backend-django' -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru -WindowStyle Hidden
+          $code = 1
           $installDir = Join-Path $env:RUNNER_TEMP "Bestway Native O$([char]0x02BB)zbek"
-          $install = Start-Process $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
-          # Pre-check DNS + TLS with Windows' own client (Windows certificate store), then hand over to the driver.
-          Resolve-DnsName bestway-native.test -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String | Write-Host
-          $probe = Start-Process python -ArgumentList 'e2e/native/tls-proxy.py', "$env:CERT_DIR\cert.pem", "$env:CERT_DIR\key.pem", '443', '8011' -PassThru -WindowStyle Hidden
-          Start-Sleep -Seconds 4
-          curl.exe -sS -o NUL -w "TLS pre-check: HTTP %{http_code}`n" https://bestway-native.test/v1/desktop-version
-          Stop-Process -Id $probe.Id -Force
-          Start-Sleep -Seconds 1
-          $env:PROXY_CMD = "python e2e/native/tls-proxy.py `"$env:CERT_DIR\cert.pem`" `"$env:CERT_DIR\key.pem`" 443 8011"
-          $env:SHOTS = Join-Path $env:RUNNER_TEMP 'native-shots'
-          node e2e/native/windows-real-backend.cjs (Join-Path $installDir 'bestway-app.exe') (Join-Path $env:RUNNER_TEMP 'native-report.json')
-          $code = $LASTEXITCODE
-          Get-Content (Join-Path $env:RUNNER_TEMP 'native-report.json') | Write-Host
-          $uninstall = Start-Process (Join-Path $installDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
-          Write-Host "Uninstall exit $($uninstall.ExitCode)"
+          try {
+            $backendReady = $false
+            for ($i = 0; $i -lt 60; $i++) {
+              if ($django.HasExited) {
+                Write-Host "=== django.log ==="; if (Test-Path $log) { Get-Content $log -Tail 80 | Write-Host }
+                Write-Host "=== django.log.err ==="; if (Test-Path $errLog) { Get-Content $errLog -Tail 80 | Write-Host }
+                throw "Django exited prematurely with code $($django.ExitCode)"
+              }
+              try {
+                $resp = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:8011/v1/desktop-version
+                if ($resp.StatusCode -eq 200) { $backendReady = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $backendReady) {
+              Write-Host "=== django.log ==="; if (Test-Path $log) { Get-Content $log -Tail 80 | Write-Host }
+              Write-Host "=== django.log.err ==="; if (Test-Path $errLog) { Get-Content $errLog -Tail 80 | Write-Host }
+              throw 'Django did not become ready on http://127.0.0.1:8011/v1/desktop-version within 60s'
+            }
+            Write-Host "Django ready on http://127.0.0.1:8011 (PID $($django.Id))"
+
+            $installer = Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe | Select-Object -First 1
+            $install = Start-Process $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+
+            # Pre-check DNS + TLS with Windows' own client (Windows certificate store), then hand over to the driver.
+            Resolve-DnsName bestway-native.test -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String | Write-Host
+            $probe = Start-Process python -ArgumentList 'e2e/native/tls-proxy.py', "$env:CERT_DIR\cert.pem", "$env:CERT_DIR\key.pem", '443', '8011' -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 3
+            $tlsHttp = (curl.exe -sS -o NUL -w "%{http_code}" https://bestway-native.test/v1/desktop-version)
+            Write-Host "TLS pre-check: HTTP $tlsHttp"
+            Stop-Process -Id $probe.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+            if ($tlsHttp -ne '200') { throw "TLS pre-check failed with HTTP $tlsHttp" }
+
+            $env:PROXY_CMD = "python e2e/native/tls-proxy.py `"$env:CERT_DIR\cert.pem`" `"$env:CERT_DIR\key.pem`" 443 8011"
+            $env:SHOTS = Join-Path $env:RUNNER_TEMP 'native-shots'
+            node e2e/native/windows-real-backend.cjs (Join-Path $installDir 'bestway-app.exe') (Join-Path $env:RUNNER_TEMP 'native-report.json')
+            $code = $LASTEXITCODE
+            if (Test-Path (Join-Path $env:RUNNER_TEMP 'native-report.json')) {
+              Get-Content (Join-Path $env:RUNNER_TEMP 'native-report.json') | Write-Host
+            }
+          } finally {
+            $uninstaller = Join-Path $installDir 'uninstall.exe'
+            if (Test-Path $uninstaller) {
+              $uninstall = Start-Process $uninstaller -ArgumentList '/S' -Wait -PassThru
+              Write-Host "Uninstall exit $($uninstall.ExitCode)"
+            }
+            if ($django -and -not $django.HasExited) {
+              Stop-Process -Id $django.Id -Force -ErrorAction SilentlyContinue
+            }
+            if ($code -ne 0) {
+              Write-Host "=== django.log.err (tail) ==="
+              if (Test-Path $errLog) { Get-Content $errLog -Tail 80 | Write-Host }
+            }
+          }
           if ($code -ne 0) { throw "Native acceptance failed ($code)" }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

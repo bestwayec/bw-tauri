@@ -61,7 +61,8 @@ async function measure(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
+  const args = process.env.TLS_SPKI_PIN ? [`--ignore-certificate-errors-spki-list=${process.env.TLS_SPKI_PIN}`] : [];
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args });
   const report = [];
   for (const [title, section, mode] of [['Multi-Level CEFR CBT Mock 1', 'Reading', 'DTM'], ['Multi-Level CEFR CBT Mock 1', 'Reading', 'CDI'], ['Writing & Speaking Mastery', 'Writing', null]]) {
     const phone = await register();
@@ -69,6 +70,7 @@ async function measure(page) {
     const page = await ctx.newPage();
     await openRunner(page, phone, title, section, mode);
     for (const [w, h] of SIZES) {
+      await page.evaluate(() => document.fullscreenElement && document.exitFullscreen()).catch(() => undefined);
       await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(600);
       const name = `${LABEL}-${section.toLowerCase()}${mode ? '-' + mode.toLowerCase() : ''}-${w}x${h}`;

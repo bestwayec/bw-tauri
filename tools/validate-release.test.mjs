@@ -65,3 +65,10 @@ test('a release for a backend the CSP does not allow is refused', () => {
   const devEnv = { ...env, VITE_API_URL: 'https://api.bestwayec.uz/v1' };
   assert.throws(() => validateRelease(devEnv, versions, { csp: devCsp }), /CSP/);
 });
+
+test('a release with VITE_E2E_ACCEPTANCE_BRIDGE set is refused', () => {
+  assert.throws(
+    () => validateRelease({ ...env, VITE_E2E_ACCEPTANCE_BRIDGE: '1' }, versions),
+    /VITE_E2E_ACCEPTANCE_BRIDGE/,
+  );
+});

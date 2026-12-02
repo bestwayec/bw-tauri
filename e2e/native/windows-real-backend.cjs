@@ -35,6 +35,7 @@ function startProxy() { proxy = spawn(process.env.PROXY_CMD, { shell: true, stdi
 function stopProxy() { if (proxy) { try { execFileSync('taskkill', ['/PID', String(proxy.pid), '/T', '/F']); } catch { /* gone */ } proxy = null; } }
 
 let app = null;
+const consoleErrors = [];
 async function launchApp(port = 9222) {
   const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
   app = spawn(exe, [], { env, detached: false, stdio: 'ignore' });
@@ -53,11 +54,26 @@ async function launchApp(port = 9222) {
   }
   if (!page) throw new Error('Bestway App WebView2 page not found over CDP');
   page.setDefaultTimeout(30_000);
+  page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
+  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(`console.error: ${msg.text()}`); });
   return { browser, page };
 }
 function killApp() {
   // A hard kill (no graceful shutdown) is the crash scenario.
   if (app) { try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F']); } catch { /* gone */ } app = null; }
+}
+async function waitForTlsFront(label = 'initial') {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const res = await fetch(`${ORIGIN}/v1/desktop-version`);
+      if (res.ok) return res;
+      if (i === 39) throw new Error(`TLS front (${label}) returned HTTP ${res.status}`);
+    } catch (error) {
+      if (i === 39) throw new Error(`TLS front (${label}) not reachable: ${error.cause?.code ?? ''} ${error.cause?.message ?? error.message}`);
+    }
+    await sleep(500);
+  }
+  throw new Error(`TLS front (${label}) timed out`);
 }
 async function signIn(page, phone) {
   await page.getByRole('button', { name: 'Sign in manually' }).click();
@@ -75,13 +91,15 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
 (async () => {
   let page; let browser;
   try {
+    // Verify local Django on 127.0.0.1:8011 directly before starting the TLS proxy so failures are unambiguous.
+    const direct = await fetch('http://127.0.0.1:8011/v1/desktop-version').catch((error) => {
+      throw new Error(`Django backend on 127.0.0.1:8011 not reachable: ${error.cause?.code ?? ''} ${error.cause?.message ?? error.message}`);
+    });
+    check('local Django backend is reachable on 127.0.0.1:8011', direct.ok, { status: direct.status });
+
     startProxy();
     // Wait until the TLS front answers (Python start-up on a cold runner can take a few seconds).
-    let ready = null;
-    for (let i = 0; i < 40 && !ready; i++) {
-      try { ready = await fetch(`${ORIGIN}/v1/desktop-version`); }
-      catch (error) { if (i === 39) throw new Error(`TLS front not reachable: ${error.cause?.code ?? ''} ${error.cause?.message ?? error.message}`); await sleep(500); }
-    }
+    const ready = await waitForTlsFront('initial');
     check('the backend answers over HTTPS at the CI-only origin', ready?.ok, { status: ready?.status });
     STUDENT = '+99897' + String(Date.now()).slice(-7);
     const reg = await fetch(`${ORIGIN}/v1/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -127,7 +145,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
     await browser.close().catch(() => undefined);
     killApp();
     startProxy();
-    await sleep(1500);
+    await waitForTlsFront('reconnect');
 
     // Restart: the session persists (Windows Credential Manager) and the attempt resumes.
     ({ browser, page } = await launchApp(9223));
@@ -155,7 +173,11 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
       await shot(page, '07-submitted');
     }
   } catch (error) {
-    check('native run completed', false, { error: String(error?.message || error).split('\n')[0], cause: error?.cause ? `${error.cause.code ?? ''} ${error.cause.message ?? ''}` : undefined });
+    check('native run completed', false, {
+      error: String(error?.message || error).split('\n')[0],
+      cause: error?.cause ? `${error.cause.code ?? ''} ${error.cause.message ?? ''}` : undefined,
+      consoleErrors: consoleErrors.slice(-10),
+    });
     if (page) await shot(page, 'zz-failure');
   } finally {
     await browser?.close().catch(() => undefined);

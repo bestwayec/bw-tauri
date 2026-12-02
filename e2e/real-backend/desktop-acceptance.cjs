@@ -55,19 +55,72 @@ async function backendLogin(phone) {
   return { token: r.data.accessToken, user: r.data.user };
 }
 
-const browser = { b: null };
+const browser = { b: null, lastPage: null, lastContext: null };
+const openContexts = new Set();
+const tempDirs = new Set();
+let sectionDiag = { consoleErrors: [], pageErrors: [], failedResponses: [] };
+
+function attachDiagnostics(page) {
+  page.on('pageerror', (err) => sectionDiag.pageErrors.push(String(err?.message || err)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') sectionDiag.consoleErrors.push(msg.text().slice(0, 300));
+  });
+  page.on('response', (res) => {
+    if (res.status() >= 400 && !res.url().includes('/auth/me')) {
+      sectionDiag.failedResponses.push(`${res.status()} ${res.request().method()} ${res.url()}`);
+    }
+  });
+}
+
+async function closeContext(context, tracePath = null) {
+  if (!context) return;
+  openContexts.delete(context);
+  try {
+    if (tracePath) await context.tracing.stop({ path: tracePath });
+    else await context.tracing.stop();
+  } catch { /* tracing not active or context already closed */ }
+  await context.close().catch(() => undefined);
+}
+
+async function cleanupAll() {
+  for (const ctxItem of [...openContexts]) {
+    await closeContext(ctxItem);
+  }
+  if (browser.b) {
+    await browser.b.close().catch(() => undefined);
+    browser.b = null;
+  }
+  for (const d of [...tempDirs]) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ }
+    tempDirs.delete(d);
+  }
+}
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    void cleanupAll().finally(() => process.exit(130));
+  });
+}
+
 async function launch(dir) {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
-  const opts = { viewport: { width: 1366, height: 860 }, permissions: ['microphone'], args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] };
+  const args = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
+  if (process.env.TLS_SPKI_PIN) args.push(`--ignore-certificate-errors-spki-list=${process.env.TLS_SPKI_PIN}`);
+  const opts = { viewport: { width: 1366, height: 860 }, permissions: ['microphone'], args };
   let context;
-  if (dir) context = await chromium.launchPersistentContext(dir, { ...opts, executablePath });
-  else {
+  if (dir) {
+    tempDirs.add(dir);
+    context = await chromium.launchPersistentContext(dir, { ...opts, executablePath });
+  } else {
     browser.b ??= await chromium.launch({ args: opts.args, executablePath });
     context = await browser.b.newContext({ viewport: opts.viewport, permissions: opts.permissions });
   }
+  openContexts.add(context);
+  browser.lastContext = context;
+  await context.tracing.start({ screenshots: true, snapshots: true }).catch(() => undefined);
   context.setDefaultTimeout(30_000);
-  context.on('page', (pg) => { browser.lastPage = pg; });
-  for (const pg of context.pages()) browser.lastPage = pg;
+  context.on('page', (pg) => { browser.lastPage = pg; attachDiagnostics(pg); });
+  for (const pg of context.pages()) { browser.lastPage = pg; attachDiagnostics(pg); }
   return context;
 }
 async function signIn(page, phone) {
@@ -80,19 +133,59 @@ async function signIn(page, phone) {
 }
 async function waitSession(page, want = 'ready') {
   const ok = await page.evaluate(async (want) => {
-    const { useSessionStore } = await import('/src/lib/session-store.ts');
-    for (let i = 0; i < 160; i++) { const s = useSessionStore.getState(); if (s.status === want && (want !== 'ready' || s.accessToken)) return true; await new Promise((r) => setTimeout(r, 250)); }
+    const getStore = async () => {
+      for (let w = 0; w < 40; w++) {
+        if (window.__BW_ACCEPTANCE__?.useSessionStore) return window.__BW_ACCEPTANCE__.useSessionStore;
+        try {
+          const mod = await import('/src/lib/session-store.ts');
+          if (mod?.useSessionStore) return mod.useSessionStore;
+        } catch { /* production build waits for bridge */ }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return null;
+    };
+    const useSessionStore = await getStore();
+    if (!useSessionStore) return false;
+    for (let i = 0; i < 160; i++) {
+      const s = useSessionStore.getState();
+      if (s.status === want && (want !== 'ready' || s.accessToken)) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
     return false;
   }, want);
-  if (!ok) throw new Error(`session did not become ${want}`);
+  if (!ok) throw new Error(`session did not become ${want} (url=${page.url()})`);
 }
 /** Runs `src` with the desktop's own API client (`api`) and session store inside the app page. */
 async function desktop(page, src, arg) {
   return withTimeout(60_000, 'desktop client call', page.evaluate(async ({ src, arg }) => {
-    const api = await import('/src/lib/api.ts');
-    const { useSessionStore } = await import('/src/lib/session-store.ts');
-    try { return await (new Function('api', 'session', 'arg', `return (async () => { ${src} })()`))(api, useSessionStore, arg); }
-    catch (e) { return { thrown: e?.code || e?.message || String(e), status: e?.status }; }
+    const getBridge = async () => {
+      for (let w = 0; w < 40; w++) {
+        if (window.__BW_ACCEPTANCE__) return window.__BW_ACCEPTANCE__;
+        try {
+          const [api, sessionMod, mocks, media, assignments] = await Promise.all([
+            import('/src/lib/api.ts'),
+            import('/src/lib/session-store.ts'),
+            import('/src/lib/mocks.ts'),
+            import('/src/lib/media.ts'),
+            import('/src/lib/assignments.ts'),
+          ]);
+          return { api, useSessionStore: sessionMod.useSessionStore, mocks, media, assignments };
+        } catch { /* production build waits for bridge */ }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error('Acceptance bridge unavailable (build with VITE_E2E_ACCEPTANCE_BRIDGE=1 or run Vite dev)');
+    };
+    const bridge = await getBridge();
+    try {
+      return await (new Function('api', 'session', 'arg', 'bridge', `return (async () => { ${src} })()`))(
+        bridge.api,
+        bridge.useSessionStore,
+        arg,
+        bridge,
+      );
+    } catch (e) {
+      return { thrown: e?.code || e?.message || String(e), status: e?.status };
+    }
   }, { src, arg }));
 }
 function withTimeout(ms, what, promise) {
@@ -122,10 +215,12 @@ function synthWav(seconds) {
 }
 
 const STUDENT2 = '+998900000011'; // Multilevel active (seed_local_dev)
+let phoneSeq = 0;
 
 /** A new synthetic student (real registration), placed in the teacher's acceptance group. */
 async function freshStudent(program, label) {
-  const phone = '+99893' + String(Date.now()).slice(-7);
+  phoneSeq += 1;
+  const phone = '+99893' + String(Date.now()).slice(-5) + String(phoneSeq % 100).padStart(2, '0');
   const reg = await back(null, 'POST', '/auth/register', { name: `Acceptance ${label} ${STAMP}`, phone, password: PW, role: 'student' });
   if (reg.status !== 201) throw new Error('registration failed ' + reg.status);
   db('update "StudentProfile" set "activeProgram"=$1 where "userId"=$2', [program, reg.data.user.id]);
@@ -180,10 +275,10 @@ const sections = {
     check('groups', 'teacher cohort has an invite code', /^BW-/.test(code || ''), { status: cohort.status, code });
     await sp.goto(APP + '/');
     await waitSession(sp);
-    const joined = await desktop(sp, `const m = await import('/src/lib/assignments.ts'); return await m.joinCohortByCode(arg);`, code);
+    const joined = await desktop(sp, `return await bridge.assignments.joinCohortByCode(arg);`, code);
     const rows = db('select count(*) from "CohortMembership" cm join "Cohort" c on c.id=cm.cohort_id where c.invite_code=$1 and cm.student_id=$2', [code, ctx.newStudent.id]).flat()[0];
     check('groups', 'student joins by invite code (desktop client) and membership is stored', !joined?.thrown && rows === '1', { joined, rows });
-    await sc.close();
+    await closeContext(sc);
   },
 
   async multilevelWriting() {
@@ -262,7 +357,7 @@ const sections = {
     const c = await launch(); const page = await c.newPage();
     await signIn(page, ctx.mlStudent?.phone || STUDENT2);
     const started = await desktop(page, `
-      const m = await import('/src/lib/mocks.ts');
+      const m = bridge.mocks;
       const start = await m.startMockExam('multilevel-writing-speaking-01', { mode: 'practice', section: 'speaking' });
       const q = start.exam.sections.flatMap(s => s.groups ?? []).flatMap(g => g.questions ?? [])[0];
       const win = await api.post('/mock/attempts/' + start.attemptId + '/speaking/' + q.id + '/start', {});
@@ -272,14 +367,14 @@ const sections = {
     // The server accepts a take only after the full response window (FULL_RESPONSE_WINDOW_V1).
     await sleep(Math.max(0, started.waitMs) + 800);
     const tooShort = await desktop(page, `
-      const m = await import('/src/lib/mocks.ts');
+      const m = bridge.mocks;
       const bytes = Uint8Array.from(atob(arg.wav), ch => ch.charCodeAt(0));
       try { await m.uploadMockSpeaking(arg.id, arg.qid, new Blob([bytes], { type: 'audio/wav' }), 'speaking.wav'); return 'accepted'; }
       catch (e) { return e.code || e.message; }
     `, { id: started.id, qid: started.qid, wav: synthWav(5) });
     check('speaking', 'a take shorter than the response window is rejected by the server', tooShort !== 'accepted', { result: tooShort });
     const out = await desktop(page, `
-      const m = await import('/src/lib/mocks.ts');
+      const m = bridge.mocks;
       const bytes = Uint8Array.from(atob(arg.wav), ch => ch.charCodeAt(0));
       try { return { receipt: await m.uploadMockSpeaking(arg.id, arg.qid, new Blob([bytes], { type: 'audio/wav' }), 'speaking.wav') }; }
       catch (e) { return { uploadError: e.code || e.message, status: e.status }; }
@@ -289,7 +384,7 @@ const sections = {
     check('speaking', 'a 30 s take uploads through the desktop client and the server confirms it (synthetic WAV, not a physical microphone)', out?.receipt?.saved === true, out);
     check('speaking', 'the server stores the audio key and the file exists in storage', Boolean(row) && file, { audioKey: row, file });
     ctx.speakAttempt = started.id;
-    await c.close();
+    await closeContext(c);
   },
 
   async ielts() {
@@ -324,8 +419,8 @@ const sections = {
     ctx.ieltsAttempt = attempt;
     // Listening audio through the authenticated media path.
     const audio = await desktop(page, `
-      const m = await import('/src/lib/mocks.ts');
-      const media = await import('/src/lib/media.ts');
+      const m = bridge.mocks;
+      const media = bridge.media;
       const start = await m.startMockExam('ielts-academic-mock-01', { mode: 'practice', section: 'listening' });
       const id = start.attemptId ?? start.attempt?.id;
       const g = start.exam.sections.flatMap(s => s.groups ?? []).find(g => g.audioUrl);
@@ -336,7 +431,7 @@ const sections = {
       return { id, group: g.id, type: blob.type, size: blob.size };
     `);
     check('ielts', 'listening audio streams through the authenticated media client', audio?.size > 1000 && /audio|octet/.test(audio?.type || ''), audio);
-    await c.close();
+    await closeContext(c);
   },
 
   async timeout() {
@@ -430,16 +525,17 @@ with connection.cursor() as c:
     await c.close();
     const sc = await launch(); const sp = await sc.newPage();
     await signIn(sp, ctx.newStudent.phone);
-    const mine = await desktop(sp, `const m = await import('/src/lib/assignments.ts'); return (await m.fetchMyAssignments()).map(a => ({ id: a.id, set: a.vocabulary_set_id }));`);
+    const mine = await desktop(sp, `return (await bridge.assignments.fetchMyAssignments()).map(a => ({ id: a.id, set: a.vocabulary_set_id }));`);
     const has = Array.isArray(mine) && mine.some((a) => a.id === made?.assignment);
     check('vocabulary', 'student receives the vocabulary assignment', has, { count: mine?.length });
     const cards = await desktop(sp, `const w = await api.get('/v1/student/assignments/' + arg + '/vocabulary/words'); const f = await api.get('/v1/student/assignments/' + arg + '/vocabulary/flashcards'); return { words: Array.isArray(w) ? w.length : -1, progress: typeof f?.serverRevision };`, made?.assignment);
     check('vocabulary', 'student loads the assigned words and flashcard progress', cards?.words === 3 && cards?.progress === 'number', cards);
     await sp.getByRole('button', { name: /^Vocabulary/ }).first().click(); await sleep(2500); await shot(sp, 'vocabulary-student');
-    await sc.close();
+    await closeContext(sc);
   },
 
   async livePin() {
+    const liveStudent = await freshStudent('MULTILEVEL', 'LivePin');
     const tc = await launch(); const tp = await tc.newPage();
     await signIn(tp, TEACHER);
     await tp.getByRole('button', { name: /Live Proctoring/ }).first().click();
@@ -453,7 +549,7 @@ with connection.cursor() as c:
     const shown = pin ? await tp.getByText(pin).first().isVisible().catch(() => false) : false;
     check('livePin', 'teacher opens a live room from the desktop with a server PIN', Boolean(pin) && shown, { pin, shown });
     const sc = await launch(); const sp = await sc.newPage();
-    await signIn(sp, STUDENT2);
+    await signIn(sp, liveStudent.phone);
     await sp.getByRole('button', { name: /^Exams/ }).first().click();
     await sp.getByRole('button', { name: 'Multi-Level DTM' }).click().catch(() => undefined);
     await sp.getByPlaceholder('000000').fill(pin || '');
@@ -462,7 +558,7 @@ with connection.cursor() as c:
     await shot(sp, 'live-student-joined');
     const part = pin ? db('select count(*) from "LiveExamParticipant" where session_id=$1', [room[1]]).flat()[0] : '0';
     check('livePin', 'student joins by PIN and the server records the participant', part === '1', { participants: part });
-    await sc.close(); await tc.close();
+    await closeContext(sc); await closeContext(tc);
   },
 
   async accountSwitch() {
@@ -484,7 +580,7 @@ with connection.cursor() as c:
     check('accountSwitch', "the previous student's attempts are not visible", !b.attempts.includes(ctx.mlAttempt), { leaked: b.attempts.includes(ctx.mlAttempt) });
     const queue = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('queue') || k.startsWith('examui.')));
     check('accountSwitch', 'no stale exam queue is left in storage for the new user', queue.length === 0, queue);
-    await c.close();
+    await closeContext(c);
   },
 
   async routes() {
@@ -508,17 +604,48 @@ with connection.cursor() as c:
   },
 };
 
+function tailBackendLog() {
+  const logPath = process.env.BACKEND_LOG;
+  if (!logPath || !fs.existsSync(logPath)) return undefined;
+  try {
+    return fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/).slice(-25);
+  } catch {
+    return undefined;
+  }
+}
+
 (async () => {
   const order = ['registration', 'groups', 'multilevelWriting', 'speaking', 'ielts', 'timeout', 'history', 'grading', 'vocabulary', 'livePin', 'accountSwitch', 'routes'];
-  for (const name of order) {
-    if (ONLY.length && !ONLY.includes(name)) continue;
-    try { await sections[name](); }
-    catch (e) {
-      check(name, 'section completed', false, { error: String(e?.message || e).split('\n')[0] });
-      if (browser.lastPage) await shot(browser.lastPage, `${name}-failure`);
+  try {
+    for (const name of order) {
+      if (ONLY.length && !ONLY.includes(name)) continue;
+      sectionDiag = { consoleErrors: [], pageErrors: [], failedResponses: [] };
+      try {
+        await sections[name]();
+      } catch (e) {
+        if (browser.lastPage) await shot(browser.lastPage, `${name}-failure`);
+        const tracePath = path.join(SHOTS, `${name}-trace.zip`);
+        if (browser.lastContext && openContexts.has(browser.lastContext)) {
+          await closeContext(browser.lastContext, tracePath);
+        }
+        check(name, 'section completed', false, {
+          error: String(e?.message || e).split('\n')[0],
+          url: browser.lastPage?.url?.(),
+          consoleErrors: sectionDiag.consoleErrors.slice(-5),
+          pageErrors: sectionDiag.pageErrors.slice(-5),
+          failedResponses: sectionDiag.failedResponses.slice(-5),
+          backendLogTail: tailBackendLog(),
+          trace: fs.existsSync(tracePath) ? tracePath : undefined,
+        });
+      } finally {
+        for (const ctxItem of [...openContexts]) {
+          await closeContext(ctxItem);
+        }
+      }
     }
+  } finally {
+    await cleanupAll();
   }
-  await browser.b?.close();
   const summary = { passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length };
   fs.writeFileSync(REPORT, JSON.stringify({ when: new Date().toISOString(), app: APP, api: API, summary, results }, null, 1));
   console.log('SUMMARY', JSON.stringify(summary));

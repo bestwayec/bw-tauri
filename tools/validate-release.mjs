@@ -42,6 +42,9 @@ export function assertCspAllowsBackend(csp, apiUrl) {
 }
 
 export function validateRelease(env, versions, options = {}) {
+  if (env.VITE_E2E_ACCEPTANCE_BRIDGE) {
+    throw new Error('VITE_E2E_ACCEPTANCE_BRIDGE must never be set in a release build');
+  }
   requireHttps(env, 'VITE_API_URL', true);
   requireHttps(env, 'VITE_WEB_URL');
   if (options.csp !== undefined) assertCspAllowsBackend(options.csp, env.VITE_API_URL);
