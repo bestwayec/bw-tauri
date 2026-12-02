@@ -215,7 +215,7 @@ export default function MockExam({ start, section, studentName, onExit, onBackTo
     <>
     {scopedNotice && <p role="status" className="my-2 rounded-lg bg-white/5 p-3 text-xs text-white/60">{scopedNotice}</p>}
     {recoveryError && <p role="alert" className="my-2 rounded-lg bg-amber-400/10 p-3 text-sm">{recoveryError}</p>}
-    <p role="status" className="my-2 rounded-lg bg-white/5 p-2 text-[11px] text-white/50">
+    <p role="status" className="exam-integrity-note my-2 rounded-lg bg-white/5 p-2 text-[11px] text-white/50">
       Focus and window changes are logged.{!integrity.skipped ? ' Camera snapshots are enabled at random intervals with your consent.' : ''}
       {securityEvent?.kind === "webcam_snapshot" ? ` Last check: ${new Date(securityEvent.at).toLocaleTimeString()}.` : ""}
       {integrity.skipped ? " Camera check skipped for this attempt." : ""}
