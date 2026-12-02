@@ -3,6 +3,7 @@ import { API_BASE_URL, get, post } from "@/lib/api";
 import type { SimulatorMode } from "@/components/exam-ui/model";
 import { cefrText, normalizeCefr } from "@/lib/cefr";
 import { demoDataEnabled } from "@/lib/demo-data";
+import { listMockExams, type MockExamListItem } from "@/lib/mocks";
 
 export interface LiveExamRoomSession {
   id: string;
@@ -15,6 +16,17 @@ export interface LiveExamRoomSession {
 }
 
 /** Generate a 6-digit numeric PIN for a Live Exam Room. */
+/** Which desktop track an exam type belongs to. */
+export function liveRoomTrackOf(type: string | null | undefined): "IELTS" | "MULTILEVEL" {
+  return type === "multilevel" ? "MULTILEVEL" : "IELTS";
+}
+
+/** The room the server created, or null when it did not issue a valid PIN (never invent one). */
+export function liveRoomFromServer(res: { id?: string; pin?: string; title?: string; simulatorMode?: SimulatorMode } | null | undefined) {
+  if (!res || typeof res.id !== "string" || !res.id || typeof res.pin !== "string" || !/^\d{6}$/.test(res.pin)) return null;
+  return { id: res.id, pin: res.pin, title: res.title ?? "Live room", simulatorMode: res.simulatorMode };
+}
+
 export function generateSixDigitPin(): string {
   const n = Math.floor(100000 + Math.random() * 900000);
   return String(n);
@@ -302,6 +314,23 @@ export default function LiveProctoring() {
   const [roomExamType, setRoomExamType] = useState<"IELTS" | "MULTILEVEL">("IELTS");
   const [roomSimulatorMode, setRoomSimulatorMode] = useState<SimulatorMode>("cdi");
   const [creatingRoom, setCreatingRoom] = useState(false);
+  // The server opens a room for one concrete exam: the teacher picks it.
+  const [roomExams, setRoomExams] = useState<MockExamListItem[]>([]);
+  const [roomExamId, setRoomExamId] = useState("");
+  useEffect(() => {
+    let active = true;
+    listMockExams()
+      .then((list) => { if (active) setRoomExams(list); })
+      .catch(() => { if (active) setRoomExams([]); });
+    return () => { active = false; };
+  }, []);
+  const trackExams = useMemo(
+    () => roomExams.filter((exam) => liveRoomTrackOf(exam.type) === roomExamType),
+    [roomExams, roomExamType],
+  );
+  useEffect(() => {
+    if (!trackExams.some((exam) => exam.id === roomExamId)) setRoomExamId(trackExams[0]?.id ?? "");
+  }, [trackExams, roomExamId]);
 
   // Real-time Live Proctoring Polling (Phase 30)
   useEffect(() => {
@@ -518,27 +547,30 @@ export default function LiveProctoring() {
 
   async function handleCreateLiveRoom(e: React.FormEvent) {
     e.preventDefault();
+    if (!roomExamId) {
+      triggerToast("Avval imtihonni tanlang (Choose the exam for this room).");
+      return;
+    }
     setCreatingRoom(true);
-    const nextPin = generateSixDigitPin();
     try {
       const res = await post<{ id?: string; pin?: string; title?: string; simulatorMode?: SimulatorMode }>("/mock/live-rooms", {
-        title: roomTitleInput.trim() || "Classroom Live Mock",
+        examId: roomExamId,
+        title: roomTitleInput.trim() || undefined,
         examType: roomExamType,
         simulatorMode: roomSimulatorMode,
       });
-      const pinCode = res?.pin && /^\d{6}$/.test(res.pin) ? res.pin : nextPin;
+      const room = liveRoomFromServer(res);
+      if (!room) throw new Error("Server xona PIN kodini qaytarmadi");
       setLiveRoom({
-        id: res?.id ?? `room-${pinCode}`,
-        pin: pinCode,
-        title: res?.title ?? (roomTitleInput.trim() || "Classroom Live Mock"),
+        ...room,
         examType: roomExamType,
-        simulatorMode: res?.simulatorMode ?? roomSimulatorMode,
+        simulatorMode: room.simulatorMode ?? roomSimulatorMode,
         status: "active",
         createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       });
-      triggerToast(`Imtihon xonasi faollashtirildi (PIN: ${pinCode}).`);
+      triggerToast(`Imtihon xonasi faollashtirildi (PIN: ${room.pin}).`);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message ?? String(err);
       triggerToast(`Xatolik: Xona yaratib bo'lmadi (${msg})`);
     } finally {
       setCreatingRoom(false);
@@ -701,6 +733,18 @@ export default function LiveProctoring() {
                   >
                     <option value="IELTS">IELTS Track</option>
                     <option value="MULTILEVEL">Multi-Level Track</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-white/70">Imtihon</label>
+                  <select
+                    value={roomExamId}
+                    onChange={(e) => setRoomExamId(e.target.value)}
+                    aria-label="Room exam"
+                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    {trackExams.length === 0 && <option value="">No published exam for this track</option>}
+                    {trackExams.map((exam) => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
                   </select>
                 </div>
                 <div>
@@ -874,6 +918,15 @@ export default function LiveProctoring() {
             >
               <option value="IELTS">IELTS Track</option>
               <option value="MULTILEVEL">Multi-Level Track</option>
+            </select>
+            <select
+              value={roomExamId}
+              onChange={(e) => setRoomExamId(e.target.value)}
+              aria-label="Live room exam"
+              className="max-w-[16rem] rounded-xl border border-white/10 bg-black/40 px-2.5 py-2 text-xs font-semibold text-white"
+            >
+              {trackExams.length === 0 && <option value="">No published exam for this track</option>}
+              {trackExams.map((exam) => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
             </select>
             <select
               value={roomSimulatorMode}

@@ -57,3 +57,21 @@ describe("room export row", () => {
     expect(proctorExportRow(student({ estimatedScore: 0 }))[7]).toBe("0");        // a real zero is a zero
   });
 });
+
+describe("live room creation contract (real backend)", () => {
+  it("uses only a server-issued six-digit PIN and never invents one", async () => {
+    const { liveRoomFromServer } = await import("./LiveProctoring");
+    expect(liveRoomFromServer({ id: "r1", pin: "123456", title: "Room" })).toEqual({ id: "r1", pin: "123456", title: "Room", simulatorMode: undefined });
+    expect(liveRoomFromServer({ id: "r1" })).toBeNull();
+    expect(liveRoomFromServer({ id: "r1", pin: "12ab56" })).toBeNull();
+    expect(liveRoomFromServer({ pin: "123456" })).toBeNull();
+    expect(liveRoomFromServer(null)).toBeNull();
+  });
+
+  it("files exams under the track the teacher picked", async () => {
+    const { liveRoomTrackOf } = await import("./LiveProctoring");
+    expect(liveRoomTrackOf("multilevel")).toBe("MULTILEVEL");
+    expect(liveRoomTrackOf("ielts_academic")).toBe("IELTS");
+    expect(liveRoomTrackOf("ielts_general")).toBe("IELTS");
+  });
+});
