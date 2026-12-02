@@ -3,6 +3,7 @@ import { useSessionStore } from "@/lib/session-store";
 import { getAttemptSession, type ExamAttemptSession } from "@/lib/exam-sessions";
 import { getTestAttemptSession } from "@/lib/tests";
 import { readPendingAnswers, clearAttemptCache } from "@/lib/offline-exam";
+import { offlineDelete, offlineGet, offlinePut } from "@/lib/offline-store";
 import type { MockExamListItem, MockStartResult, MockSkill } from "@/lib/mocks";
 import type { TestListItem, StartResult } from "@/lib/tests";
 
@@ -26,6 +27,8 @@ export interface ActiveTestSession {
 export type ActiveExamSession = ActiveMockSession | ActiveTestSession;
 
 export const ACTIVE_MOCK_SESSION_KEY = "bw_active_mock_session";
+const ACTIVE_SESSION_STORE_NS = "active_exam_session";
+const ACTIVE_SESSION_STORE_KEY = "current";
 
 export function persistActiveMockSession(
   mock: MockExamListItem,
@@ -43,7 +46,11 @@ export function persistActiveMockSession(
       chosen,
       at: Date.now(),
     };
-    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, JSON.stringify(session));
+    const serialized = JSON.stringify(session);
+    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, serialized);
+    // Mirror in strict-durability IndexedDB so a hard crash or power cut before
+    // WebView2 flushes localStorage LevelDB still restores the Resume dialog.
+    void offlinePut(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY, serialized).catch(() => undefined);
   } catch {
     /* private storage fallback */
   }
@@ -63,7 +70,9 @@ export function persistActiveTestSession(
       start,
       at: Date.now(),
     };
-    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, JSON.stringify(session));
+    const serialized = JSON.stringify(session);
+    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, serialized);
+    void offlinePut(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY, serialized).catch(() => undefined);
   } catch {
     /* private storage fallback */
   }
@@ -75,6 +84,7 @@ export function clearActiveMockSession() {
   } catch {
     /* ignore */
   }
+  void offlineDelete(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY).catch(() => undefined);
 }
 
 export const clearActiveExamSession = clearActiveMockSession;
@@ -123,9 +133,8 @@ export function isSessionExpired(session: ActiveExamSession, now = Date.now()): 
   return !Number.isNaN(parsed) && parsed <= now;
 }
 
-export function getActiveExamSession(explicitOwnerId?: string | null): ActiveExamSession | null {
+function parseActiveExamSession(raw: string | null, explicitOwnerId?: string | null): ActiveExamSession | null {
   try {
-    const raw = localStorage.getItem(ACTIVE_MOCK_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ActiveExamSession>;
     const targetOwner = explicitOwnerId !== undefined ? explicitOwnerId : useSessionStore.getState().profile?.id;
@@ -143,6 +152,38 @@ export function getActiveExamSession(explicitOwnerId?: string | null): ActiveExa
     const mockSession = parsed as ActiveMockSession;
     if (!mockSession.mock?.id || !mockSession.start?.attemptId) return null;
     return { ...mockSession, kind: "mock" };
+  } catch {
+    return null;
+  }
+}
+
+export function getActiveExamSession(explicitOwnerId?: string | null): ActiveExamSession | null {
+  try {
+    return parseActiveExamSession(localStorage.getItem(ACTIVE_MOCK_SESSION_KEY), explicitOwnerId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Crash-durable lookup: checks localStorage first, then falls back to the
+ * strict-durability IndexedDB mirror if WebView2 was hard-killed before
+ * localStorage flushed to disk.
+ */
+export async function getActiveExamSessionDurable(explicitOwnerId?: string | null): Promise<ActiveExamSession | null> {
+  const fromLocal = getActiveExamSession(explicitOwnerId);
+  if (fromLocal) return fromLocal;
+  try {
+    const raw = await offlineGet(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY);
+    const parsed = parseActiveExamSession(raw, explicitOwnerId);
+    if (parsed && raw) {
+      try {
+        localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, raw);
+      } catch {
+        /* ignore */
+      }
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -203,7 +244,18 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
       return;
     }
     const found = getActiveExamSession(currentProfileId);
-    setSession(found);
+    if (found) {
+      setSession(found);
+      return;
+    }
+    setSession(null);
+    let cancelled = false;
+    void getActiveExamSessionDurable(currentProfileId).then((durable) => {
+      if (!cancelled && durable) setSession(durable);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isExamActive, currentProfileId]);
 
   // Deep verification of the found session

@@ -187,3 +187,40 @@ describe("resume follows the server's current timing", () => {
     expect(withServerTiming(cached, { deadlineAt: "2026-12-02T10:00:00Z", serverTime: "y" })).toMatchObject({ sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "y" });
   });
 });
+
+describe("crash-durable active exam session recovery", () => {
+  it("recovers active mock session from durable store when localStorage is lost on hard crash", async () => {
+    const {
+      persistActiveMockSession,
+      getActiveExamSession,
+      getActiveExamSessionDurable,
+      clearActiveExamSession,
+      ACTIVE_MOCK_SESSION_KEY,
+    } = await import("./ResumeExamModal");
+    const { useSessionStore } = await import("@/lib/session-store");
+
+    useSessionStore.setState({ profile: { id: "student-crash-1", role: "student" } as never });
+    persistActiveMockSession(
+      { id: "mock-crash-1", title: "Writing Crash Test" } as never,
+      { attemptId: "attempt-crash-1", deadlineAt: null } as never,
+      "writing",
+    );
+    // Allow async strict-durability mirror write to settle
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Simulate WebView2 hard-killed before localStorage LevelDB flushed to disk
+    localStorage.removeItem(ACTIVE_MOCK_SESSION_KEY);
+    expect(getActiveExamSession("student-crash-1")).toBeNull();
+
+    const recovered = await getActiveExamSessionDurable("student-crash-1");
+    expect(recovered?.kind).toBe("mock");
+    expect(recovered?.start.attemptId).toBe("attempt-crash-1");
+    // Other student must never see it
+    expect(await getActiveExamSessionDurable("student-other")).toBeNull();
+
+    // Clearing removes both localStorage and durable store
+    clearActiveExamSession();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await getActiveExamSessionDurable("student-crash-1")).toBeNull();
+  });
+});
