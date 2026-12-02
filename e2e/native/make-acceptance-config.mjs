@@ -9,5 +9,8 @@ const csp = base.app.security.csp.split(';').map((part) => {
   const trimmed = part.trim();
   return /^(connect-src|media-src) /.test(trimmed) ? `${trimmed} ${origin}` : trimmed;
 }).join('; ');
-writeFileSync(out, JSON.stringify({ bundle: { createUpdaterArtifacts: false }, app: { security: { csp } } }, null, 2));
+const windows = (base.app?.windows ?? []).map((win, idx) =>
+  idx === 0 ? { ...win, additionalBrowserArgs: '--remote-debugging-port=9222' } : win,
+);
+writeFileSync(out, JSON.stringify({ bundle: { createUpdaterArtifacts: false }, app: { windows, security: { csp } } }, null, 2));
 console.log(`acceptance overlay written: ${out}`);

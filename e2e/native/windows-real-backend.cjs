@@ -144,11 +144,12 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
     await shot(page, '04-offline');
     await browser.close().catch(() => undefined);
     killApp();
+    await sleep(1500);
     startProxy();
     await waitForTlsFront('reconnect');
 
     // Restart: the session persists (Windows Credential Manager) and the attempt resumes.
-    ({ browser, page } = await launchApp(9223));
+    ({ browser, page } = await launchApp(9222));
     const resume = page.getByRole('button', { name: /Resume|Davom/i }).first();
     const resumed = await resume.waitFor({ timeout: 40_000 }).then(() => true, () => false);
     await shot(page, '05-after-restart');
