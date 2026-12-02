@@ -118,6 +118,13 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP "Bestway Native O$([char]0x02BB)zbek"
           $install = Start-Process $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          # Pre-check DNS + TLS with Windows' own client (Windows certificate store), then hand over to the driver.
+          Resolve-DnsName bestway-native.test -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String | Write-Host
+          $probe = Start-Process python -ArgumentList 'e2e/native/tls-proxy.py', "$env:CERT_DIR\cert.pem", "$env:CERT_DIR\key.pem", '443', '8011' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 4
+          curl.exe -sS -o NUL -w "TLS pre-check: HTTP %{http_code}`n" https://bestway-native.test/v1/desktop-version
+          Stop-Process -Id $probe.Id -Force
+          Start-Sleep -Seconds 1
           $env:PROXY_CMD = "python e2e/native/tls-proxy.py `"$env:CERT_DIR\cert.pem`" `"$env:CERT_DIR\key.pem`" 443 8011"
           $env:SHOTS = Join-Path $env:RUNNER_TEMP 'native-shots'
           node e2e/native/windows-real-backend.cjs (Join-Path $installDir 'bestway-app.exe') (Join-Path $env:RUNNER_TEMP 'native-report.json')

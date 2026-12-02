@@ -76,7 +76,13 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
   let page; let browser;
   try {
     startProxy();
-    await sleep(1500);
+    // Wait until the TLS front answers (Python start-up on a cold runner can take a few seconds).
+    let ready = null;
+    for (let i = 0; i < 40 && !ready; i++) {
+      try { ready = await fetch(`${ORIGIN}/v1/desktop-version`); }
+      catch (error) { if (i === 39) throw new Error(`TLS front not reachable: ${error.cause?.code ?? ''} ${error.cause?.message ?? error.message}`); await sleep(500); }
+    }
+    check('the backend answers over HTTPS at the CI-only origin', ready?.ok, { status: ready?.status });
     STUDENT = '+99897' + String(Date.now()).slice(-7);
     const reg = await fetch(`${ORIGIN}/v1/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Native Acceptance Student', phone: STUDENT, password: PW, role: 'student' }) });
@@ -149,7 +155,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
       await shot(page, '07-submitted');
     }
   } catch (error) {
-    check('native run completed', false, { error: String(error?.message || error).split('\n')[0] });
+    check('native run completed', false, { error: String(error?.message || error).split('\n')[0], cause: error?.cause ? `${error.cause.code ?? ''} ${error.cause.message ?? ''}` : undefined });
     if (page) await shot(page, 'zz-failure');
   } finally {
     await browser?.close().catch(() => undefined);

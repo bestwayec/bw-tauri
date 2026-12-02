@@ -66,6 +66,8 @@ async function launch(dir) {
     context = await browser.b.newContext({ viewport: opts.viewport, permissions: opts.permissions });
   }
   context.setDefaultTimeout(30_000);
+  context.on('page', (pg) => { browser.lastPage = pg; });
+  for (const pg of context.pages()) browser.lastPage = pg;
   return context;
 }
 async function signIn(page, phone) {
@@ -162,7 +164,6 @@ const sections = {
     ctx.groupId = g?.id;
     const assigned = await desktop(page, `return await api.post('/v1/groups/' + arg + '/assignments', { title: 'Acceptance writing task', exam_id: 'multilevel-writing-speaking-01', deadline: new Date(Date.now() + 86400000).toISOString() });`, g?.id);
     check('groups', 'teacher assigns the Multilevel Writing & Speaking exam to the group', typeof assigned?.id === 'string', { id: assigned?.id, thrown: assigned?.thrown });
-    ctx.examAssignment = assigned?.id;
     const add = await desktop(page, `return await api.post('/v1/groups/' + arg.g + '/students', { studentId: arg.s });`, { g: g?.id, s: ctx.newStudent?.id });
     const member = db('select count(*) from "StudentProfile" where "userId"=$1 and "groupId"=$2', [ctx.newStudent?.id, g?.id]).flat()[0];
     check('groups', 'teacher adds the registered student (desktop client) and PostgreSQL stores the membership', !add?.thrown && member === '1', { add: add?.thrown ?? 'ok', member });
@@ -188,11 +189,17 @@ const sections = {
   async multilevelWriting() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-acc-'));
     ctx.mlStudent = await freshStudent('MULTILEVEL', 'Multilevel');
+    // Exam assignments snapshot the group's students when created: assign after the student joined.
+    const t = await backendLogin(TEACHER);
+    const assigned = await back(t.token, 'POST', `/groups/${ctx.groupId}/assignments`, { title: 'Acceptance writing task ' + STAMP,
+      exam_id: 'multilevel-writing-speaking-01', deadline: new Date(Date.now() + 86400000).toISOString() });
+    ctx.examAssignment = assigned.data?.id;
+    check('multilevelWriting', 'teacher assigns the exam to the group (student already a member)', Boolean(ctx.examAssignment), { status: assigned.status });
     let c = await launch(dir); let page = c.pages()[0] ?? await c.newPage();
     await signIn(page, ctx.mlStudent.phone);
     // The teacher assigned this exam to the group: start it from the dashboard assignment, as a student would.
     await page.getByRole('button', { name: /^Dashboard/ }).first().click();
-    await page.getByRole('button', { name: /Imtihonni boshlash/ }).first().click();
+    await page.locator('li', { hasText: 'Acceptance writing task ' + STAMP }).getByRole('button', { name: /Imtihonni boshlash/ }).click();
     await page.getByRole('button', { name: /Writing Only/ }).click();
     await skipCamera(page);
     const editor = page.getByRole('textbox', { name: /Answer for question/ }).first();
@@ -378,11 +385,11 @@ const sections = {
     const t = await backendLogin(TEACHER);
     const c = await launch(); const page = await c.newPage();
     await signIn(page, TEACHER);
-    const list = await desktop(page, `const r = await api.get('/v1/teacher/submissions', { limit: 50 }); return (r.items ?? r).map(x => ({ id: x.id, q: x.questionId, attempt: x.attemptId, type: x.subType, raw: x.rawScore }));`);
+    const list = await desktop(page, `const r = await api.get('/v1/teacher/submissions', { limit: 50 }); return (r.items ?? r).map(x => ({ id: x.id, q: x.questionId, attempt: x.attemptId, type: x.subType, raw: x.rawScore, max: x.maxScore }));`);
     const item = Array.isArray(list) ? list.find((x) => x.attempt === ctx.mlAttempt) ?? list.find((x) => x.id === ctx.mlAttempt) : null;
     check('grading', 'teacher grading queue lists the submitted writing', Boolean(item), { found: Boolean(item), total: Array.isArray(list) ? list.length : list });
     if (item) {
-      const body = item.raw ? { questionId: item.q, score: 20, feedback: 'Acceptance feedback' } : { questionId: item.q, score: 6.5, criteriaScores: { c1: 6, c2: 7, c3: 6, c4: 7 }, feedback: 'Acceptance feedback' };
+      const body = item.raw ? { questionId: item.q, score: Math.min(4, item.max ?? 4), feedback: 'Acceptance feedback' } : { questionId: item.q, score: 6.5, criteriaScores: { c1: 6, c2: 7, c3: 6, c4: 7 }, feedback: 'Acceptance feedback' };
       const graded = await desktop(page, `return await api.post('/v1/teacher/submissions/' + encodeURIComponent(arg.id) + '/grade', arg.body);`, { id: item.id, body });
       const row = db('select "isGraded", coalesce(score::text,\'\'), coalesce(feedback,\'\'), coalesce("gradedById",\'\') from "MockAnswer" where "attemptId"=$1 and "questionId"=$2', [item.attempt ?? ctx.mlAttempt, item.q])[0];
       check('grading', 'final teacher grade is stored with the grader', row && row[0] === 't' && row[3] === t.user.id, { graded: graded?.thrown ?? 'ok', row });
@@ -506,7 +513,10 @@ with connection.cursor() as c:
   for (const name of order) {
     if (ONLY.length && !ONLY.includes(name)) continue;
     try { await sections[name](); }
-    catch (e) { check(name, 'section completed', false, { error: String(e?.message || e).split('\n')[0] }); }
+    catch (e) {
+      check(name, 'section completed', false, { error: String(e?.message || e).split('\n')[0] });
+      if (browser.lastPage) await shot(browser.lastPage, `${name}-failure`);
+    }
   }
   await browser.b?.close();
   const summary = { passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length };
