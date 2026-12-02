@@ -6,17 +6,18 @@
 /// `#[cfg(target_os = ...)]`.
 ///
 /// Per-platform matrix (what IS / IS NOT blocked while locked):
-/// - Windows: blocks Win keys, Alt+Tab, Alt+F4, Ctrl+Shift+Esc via a
-///   `WH_KEYBOARD_LL` low-level hook. `Ctrl+Alt+Del` (Secure Attention
-///   Sequence) is handled by Winlogon and CANNOT be blocked from userspace.
-///   Task-Manager kill by an admin, power button, and USB boot are also out
-///   of scope — true kiosk needs Assigned Access / Group Policy (Phase 2).
-/// - macOS: suppresses Dock, menu bar, and Cmd+Tab process switching via
-///   `NSApplication` presentationOptions while locked; restores defaults on
-///   unlock. Force-quit gestures / Siri / power are not fully blockable.
-/// - Linux: best-effort `XGrabKeyboard` on X11 only. Wayland compositors
-///   generally ignore client-side grabs, so lockdown there is
-///   compositor-dependent (needs Cage / Weston kiosk-shell policy).
+/// - Windows: swallows the Start menu (Win alone), Alt+Tab, Alt+F4, Alt+Esc
+///   and Ctrl+Esc via a `WH_KEYBOARD_LL` hook that never records keys.
+///   Accessibility shortcuts (Win+U, Win+Ctrl+Enter Narrator, Win+Ctrl+O
+///   on-screen keyboard, Win+Plus/Minus/Esc Magnifier) are forwarded, and
+///   `Ctrl+Alt+Del` / `Ctrl+Shift+Esc` (Task Manager) stay available as the
+///   emergency exit.
+/// - macOS: hides the Dock and menu bar and disables Cmd+Tab process
+///   switching via `NSApplication` presentationOptions while locked. Force
+///   Quit (Cmd+Opt+Esc) and log out / shut down are left to the OS.
+/// - Linux: fullscreen + always-on-top only. No keyboard grab: an X11 grab
+///   from a second connection steals every key from the exam window itself
+///   (see `apply_linux_lockdown`).
 /// - Android: enforces `WindowManager.LayoutParams.FLAG_SECURE` (`0x00002000`)
 ///   to prevent screenshots, screen recording, and task-switcher previews,
 ///   plus `FLAG_KEEP_SCREEN_ON` (`0x00000080`) while locked.
@@ -77,11 +78,7 @@ fn apply_android_lockdown(window: &tauri::WebviewWindow, locked: bool) {
 }
 
 #[cfg(target_os = "android")]
-fn apply_android_window_flags(
-    window: &tauri::WebviewWindow,
-    secure: bool,
-    keep_screen_on: bool,
-) {
+fn apply_android_window_flags(window: &tauri::WebviewWindow, secure: bool, keep_screen_on: bool) {
     let _ = window.with_webview(move |webview| {
         webview.jni_handle().exec(move |env, activity, _webview| {
             let win_obj = match env
@@ -130,6 +127,88 @@ fn apply_android_window_flags(
 }
 
 // ---------------------------------------------------------------------------
+// Locked-exam key policy (pure, unit-tested on every platform)
+// ---------------------------------------------------------------------------
+
+/// One physical key event as the Windows hook sees it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct KeyEvent {
+    pub vk: u32,
+    pub down: bool,
+    pub alt: bool,
+    pub ctrl: bool,
+    pub shift: bool,
+    /// A physical Win key is currently held (its own events were swallowed).
+    pub win_held: bool,
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LockKeyAction {
+    Pass,
+    Swallow,
+    /// Swallow the physical key and replay it together with Win.
+    ForwardWithWin,
+}
+
+/// Win chords that start or drive assistive technology. These must keep
+/// working during an exam (Settings > Accessibility, Narrator, on-screen
+/// keyboard, Magnifier zoom in/out/exit).
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn is_accessibility_chord(vk: u32, ctrl: bool) -> bool {
+    const VK_RETURN: u32 = 0x0D;
+    const VK_ESCAPE: u32 = 0x1B;
+    const VK_ADD: u32 = 0x6B;
+    const VK_SUBTRACT: u32 = 0x6D;
+    const VK_OEM_PLUS: u32 = 0xBB;
+    const VK_OEM_MINUS: u32 = 0xBD;
+    const VK_O: u32 = 0x4F;
+    const VK_U: u32 = 0x55;
+    match vk {
+        VK_U | VK_ADD | VK_SUBTRACT | VK_OEM_PLUS | VK_OEM_MINUS | VK_ESCAPE => true,
+        VK_RETURN | VK_O => ctrl,
+        _ => false,
+    }
+}
+
+/// What the locked-exam keyboard hook does with one physical key event.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn lock_key_action(key: &KeyEvent) -> LockKeyAction {
+    const VK_LWIN: u32 = 0x5B;
+    const VK_RWIN: u32 = 0x5C;
+    const VK_TAB: u32 = 0x09;
+    const VK_F4: u32 = 0x73;
+    const VK_ESCAPE: u32 = 0x1B;
+    if key.vk == VK_LWIN || key.vk == VK_RWIN {
+        return LockKeyAction::Swallow;
+    }
+    if key.win_held {
+        if is_accessibility_chord(key.vk, key.ctrl) {
+            return if key.down {
+                LockKeyAction::ForwardWithWin
+            } else {
+                // The forwarded chord already sent its own key-up.
+                LockKeyAction::Swallow
+            };
+        }
+        // Win is invisible to the OS here, so other chords would type the
+        // bare letter into an answer; drop them instead.
+        return LockKeyAction::Swallow;
+    }
+    let task_switch = (key.vk == VK_TAB && key.alt)
+        || (key.vk == VK_F4 && key.alt)
+        || (key.vk == VK_ESCAPE && key.alt)
+        // Ctrl+Esc opens Start; Ctrl+Shift+Esc (Task Manager) stays available.
+        || (key.vk == VK_ESCAPE && key.ctrl && !key.shift);
+    if task_switch {
+        LockKeyAction::Swallow
+    } else {
+        LockKeyAction::Pass
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Windows: WH_KEYBOARD_LL low-level hook
 // ---------------------------------------------------------------------------
 /// Windows hardening.
@@ -168,26 +247,89 @@ mod windows_hook {
     const VK_F4: u32 = 0x73;
     const VK_ESCAPE: u32 = 0x1B;
     const VK_CONTROL: i32 = 0x11;
+    const VK_SHIFT: i32 = 0x10;
+    /// Set on events produced by `SendInput` (including the on-screen keyboard).
+    const LLKHF_INJECTED: u32 = 0x10;
+
+    /// True while a physical Win key is held (its own events are swallowed).
+    static WIN_HELD: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "system" fn ll_hook(ncode: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if ncode == HC_ACTION as i32 && LOCKED.load(Ordering::SeqCst) {
             let msg = wparam.0 as u32;
             if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYUP {
                 let info = *(lparam.0 as *const KBDLLHOOKSTRUCT);
-                let vk = info.vkCode;
-                let alt_down = (info.flags.0 & LLKHF_ALTDOWN.0) != 0;
-                let ctrl_down = (windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(VK_CONTROL) as u16 & 0x8000) != 0;
-                let swallow = vk == VK_LWIN
-                    || vk == VK_RWIN
-                    || (vk == VK_TAB && alt_down)
-                    || (vk == VK_F4 && alt_down)
-                    || (vk == VK_ESCAPE && (alt_down || ctrl_down));
-                if swallow {
-                    return LRESULT(1);
+                // Injected input (assistive software, our own forwarded
+                // accessibility chords) is never blocked.
+                if info.flags.0 & LLKHF_INJECTED == 0 {
+                    let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+                    let key = KeyEvent {
+                        vk: info.vkCode,
+                        down,
+                        alt: (info.flags.0 & LLKHF_ALTDOWN.0) != 0,
+                        ctrl: key_held(VK_CONTROL),
+                        shift: key_held(VK_SHIFT),
+                        win_held: WIN_HELD.load(Ordering::SeqCst),
+                    };
+                    match super::lock_key_action(&key) {
+                        super::LockKeyAction::Pass => {}
+                        super::LockKeyAction::Swallow => {
+                            if key.vk == VK_LWIN || key.vk == VK_RWIN {
+                                WIN_HELD.store(down, Ordering::SeqCst);
+                            }
+                            return LRESULT(1);
+                        }
+                        super::LockKeyAction::ForwardWithWin => {
+                            forward_with_win(key.vk);
+                            return LRESULT(1);
+                        }
+                    }
                 }
             }
         }
         unsafe { CallNextHookEx(None, ncode, wparam, lparam) }
+    }
+
+    use super::KeyEvent;
+
+    fn key_held(vk: i32) -> bool {
+        (unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) } as u16
+            & 0x8000)
+            != 0
+    }
+
+    /// Replays Win+`vk` as injected input so Windows runs the accessibility
+    /// shortcut. Ctrl is still physically held, so the OS sees Win+Ctrl+key.
+    fn forward_with_win(vk: u32) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+            KEYEVENTF_KEYUP, VIRTUAL_KEY,
+        };
+        let key = |vk: u32, up: bool| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(vk as u16),
+                    wScan: 0,
+                    dwFlags: if up {
+                        KEYEVENTF_KEYUP
+                    } else {
+                        KEYBD_EVENT_FLAGS(0)
+                    },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        };
+        let inputs = [
+            key(VK_LWIN, false),
+            key(vk, false),
+            key(vk, true),
+            key(VK_LWIN, true),
+        ];
+        unsafe {
+            SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+        }
     }
 
     fn unhook_raw() {
@@ -235,6 +377,7 @@ mod windows_hook {
     /// Safe to call when nothing is installed.
     pub(super) fn uninstall() {
         LOCKED.store(false, Ordering::SeqCst);
+        WIN_HELD.store(false, Ordering::SeqCst);
         let tid = THREAD_ID.swap(0, Ordering::SeqCst);
         if tid != 0 {
             unsafe {
@@ -284,8 +427,9 @@ pub fn release_all() {
 /// macOS hardening.
 ///
 /// Sets `NSApplication` presentation options to hide the Dock + menu bar and
-/// disable process switching / force-quit / session termination while locked,
-/// restoring defaults on unlock. Must run on the main thread; when the main
+/// disable process switching while locked, restoring defaults on unlock.
+/// Force Quit and log out / shut down are deliberately left enabled: they are
+/// the student's emergency exit if the app ever stops responding. Must run on the main thread; when the main
 /// thread marker is unavailable we keep the fullscreen + always-on-top
 /// fallback and log instead of failing.
 #[cfg(target_os = "macos")]
@@ -302,8 +446,6 @@ fn apply_macos_lockdown(locked: bool) {
         let opts = NSApplicationPresentationOptions::HideDock
             | NSApplicationPresentationOptions::HideMenuBar
             | NSApplicationPresentationOptions::DisableProcessSwitching
-            | NSApplicationPresentationOptions::DisableForceQuit
-            | NSApplicationPresentationOptions::DisableSessionTermination
             | NSApplicationPresentationOptions::AutoHideToolbar
             | NSApplicationPresentationOptions::FullScreen;
         app.setPresentationOptions(opts);
@@ -313,81 +455,138 @@ fn apply_macos_lockdown(locked: bool) {
 }
 
 // ---------------------------------------------------------------------------
-// Linux: X11 keyboard grab (best-effort) + Wayland gap documentation
+// Linux: window-level lockdown only
 // ---------------------------------------------------------------------------
-/// Linux hardening.
+/// Linux hardening: fullscreen + always-on-top (applied by `set_kiosk`).
 ///
-/// Best-effort `XGrabKeyboard` on the X11 root window while locked (held by a
-/// short-lived background thread that releases on unlock). Every X call is
-/// fallible and degrades to the fullscreen + always-on-top fallback.
-///
-/// Wayland compositors generally ignore client-side grabs, so lockdown there
-/// is compositor-dependent and NOT enforceable from this userspace client.
-/// True kiosk on Wayland needs compositor-level policy (e.g. Cage,
-/// Weston kiosk-shell, or Mutter kiosk mode) — out of scope here.
+/// Earlier builds called `XGrabKeyboard` on the root window from a second X
+/// connection. An X server delivers a grabbed keyboard ONLY to the grabbing
+/// connection, so the exam window itself stopped receiving key presses on
+/// X11 sessions and students could not type answers (reproduced under Xvfb,
+/// see docs/DESKTOP_2_AUDIT.md F-01). Wayland ignored the grab entirely.
+/// Focus loss is still detected and reported by the window event handler.
 #[cfg(target_os = "linux")]
-fn apply_linux_lockdown(locked: bool) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Duration;
+fn apply_linux_lockdown(_locked: bool) {}
 
-    static LINUX_LOCKED: AtomicBool = AtomicBool::new(false);
-    static GRAB_THREAD_RUNNING: AtomicBool = AtomicBool::new(false);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    if locked {
-        LINUX_LOCKED.store(true, Ordering::SeqCst);
-        if GRAB_THREAD_RUNNING.swap(true, Ordering::SeqCst) {
-            return; // grab thread already running
+    fn key(vk: u32) -> KeyEvent {
+        KeyEvent {
+            vk,
+            down: true,
+            alt: false,
+            ctrl: false,
+            shift: false,
+            win_held: false,
         }
-        std::thread::spawn(|| {
-            let (conn, screen) = match x11rb::connect(None) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!(
-                        "[lockdown] Linux: X11 connect failed: {e} (fallback: fullscreen+top)"
-                    );
-                    GRAB_THREAD_RUNNING.store(false, Ordering::SeqCst);
-                    return;
-                }
-            };
-            use x11rb::connection::Connection;
-            use x11rb::protocol::xproto::{ConnectionExt, GrabMode};
-            let root = match conn.setup().roots.get(screen) {
-                Some(s) => s.root,
-                None => {
-                    eprintln!("[lockdown] Linux: no X11 root window (fallback: fullscreen+top)");
-                    GRAB_THREAD_RUNNING.store(false, Ordering::SeqCst);
-                    return;
-                }
-            };
-            // owner_events=false so all key events report to us while grabbed.
-            // x11rb 0.13: GrabMode is a newtype struct (SYNC/ASYNC consts) and
-            // Cookie::reply() returns Result<_, ReplyError>.
-            let grabbed = match conn.grab_keyboard(
-                false,
-                root,
-                x11rb::CURRENT_TIME,
-                GrabMode::ASYNC,
-                GrabMode::ASYNC,
-            ) {
-                Ok(cookie) => cookie
-                    .reply()
-                    .map(|reply| reply.status == x11rb::protocol::xproto::GrabStatus::SUCCESS)
-                    .unwrap_or(false),
-                Err(_) => false,
-            };
-            if !grabbed {
-                eprintln!("[lockdown] Linux: XGrabKeyboard rejected by server (Wayland? fallback: fullscreen+top)");
-            }
-            let _ = conn.flush();
-            // Hold the grab (connection open) while locked; poll cheaply.
-            while LINUX_LOCKED.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            let _ = conn.ungrab_keyboard(x11rb::CURRENT_TIME);
-            let _ = conn.flush();
-            GRAB_THREAD_RUNNING.store(false, Ordering::SeqCst);
-        });
-    } else {
-        LINUX_LOCKED.store(false, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn task_switching_and_start_menu_are_swallowed() {
+        assert_eq!(lock_key_action(&key(0x5B)), LockKeyAction::Swallow);
+        assert_eq!(lock_key_action(&key(0x5C)), LockKeyAction::Swallow);
+        assert_eq!(
+            lock_key_action(&KeyEvent {
+                alt: true,
+                ..key(0x09)
+            }),
+            LockKeyAction::Swallow
+        );
+        assert_eq!(
+            lock_key_action(&KeyEvent {
+                alt: true,
+                ..key(0x73)
+            }),
+            LockKeyAction::Swallow
+        );
+        assert_eq!(
+            lock_key_action(&KeyEvent {
+                alt: true,
+                ..key(0x1B)
+            }),
+            LockKeyAction::Swallow
+        );
+        assert_eq!(
+            lock_key_action(&KeyEvent {
+                ctrl: true,
+                ..key(0x1B)
+            }),
+            LockKeyAction::Swallow
+        );
+    }
+
+    #[test]
+    fn typing_and_emergency_task_manager_pass_through() {
+        for vk in [0x41, 0x5A, 0x20, 0x0D, 0x08, 0x09, 0x1B, 0x73] {
+            assert_eq!(lock_key_action(&key(vk)), LockKeyAction::Pass, "vk {vk:#x}");
+        }
+        assert_eq!(
+            lock_key_action(&KeyEvent {
+                shift: true,
+                ..key(0x41)
+            }),
+            LockKeyAction::Pass
+        );
+        // Ctrl+Shift+Esc opens Task Manager: the emergency exit stays.
+        assert_eq!(
+            lock_key_action(&KeyEvent {
+                ctrl: true,
+                shift: true,
+                ..key(0x1B)
+            }),
+            LockKeyAction::Pass
+        );
+    }
+
+    #[test]
+    fn accessibility_chords_are_forwarded_with_win() {
+        let win = |vk: u32, ctrl: bool| KeyEvent {
+            win_held: true,
+            ctrl,
+            ..key(vk)
+        };
+        // Win+U, Win+Ctrl+Enter, Win+Ctrl+O, Win+Plus/Minus (both rows), Win+Esc.
+        for (vk, ctrl) in [
+            (0x55, false),
+            (0x0D, true),
+            (0x4F, true),
+            (0xBB, false),
+            (0x6B, false),
+            (0xBD, false),
+            (0x6D, false),
+            (0x1B, false),
+        ] {
+            assert_eq!(
+                lock_key_action(&win(vk, ctrl)),
+                LockKeyAction::ForwardWithWin,
+                "vk {vk:#x}"
+            );
+            assert_eq!(
+                lock_key_action(&KeyEvent {
+                    down: false,
+                    ..win(vk, ctrl)
+                }),
+                LockKeyAction::Swallow,
+                "key-up of forwarded vk {vk:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn other_win_chords_never_leak_into_answers_or_the_shell() {
+        let win = |vk: u32| KeyEvent {
+            win_held: true,
+            ..key(vk)
+        };
+        // Win+D (desktop), Win+R (run), Win+Tab, Win+E, Win+Enter without Ctrl.
+        for vk in [0x44, 0x52, 0x09, 0x45, 0x0D, 0x4F] {
+            assert_eq!(
+                lock_key_action(&win(vk)),
+                LockKeyAction::Swallow,
+                "vk {vk:#x}"
+            );
+        }
     }
 }

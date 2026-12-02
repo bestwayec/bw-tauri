@@ -13,9 +13,41 @@ function requireHttps(env, name, api = false) {
   }
 }
 
-export function validateRelease(env, versions) {
+/** Sources listed by one CSP directive (empty when the directive is absent). */
+export function cspSources(csp, directive) {
+  for (const part of String(csp ?? '').split(';')) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name === directive) return sources;
+  }
+  return [];
+}
+
+/**
+ * The production CSP names the backend origins explicitly. A release built
+ * for an API origin the CSP does not allow would start, then fail every
+ * request; refuse to build it instead.
+ */
+export function assertCspAllowsBackend(csp, apiUrl) {
+  const origin = new URL(apiUrl).origin;
+  const connect = cspSources(csp, 'connect-src');
+  const media = cspSources(csp, 'media-src');
+  if (!connect.includes(origin) || !media.includes(origin)) {
+    throw new Error(`The production CSP (tauri.conf.json app.security.csp) must allow ${origin} in connect-src and media-src`);
+  }
+  for (const directive of ['connect-src', 'media-src', 'img-src']) {
+    if (cspSources(csp, directive).some((source) => /localhost:|127\.0\.0\.1|^http:\/\/\*|^https:\/\/\*$/.test(source))) {
+      throw new Error(`The production CSP must not allow development or wildcard origins in ${directive}`);
+    }
+  }
+}
+
+export function validateRelease(env, versions, options = {}) {
+  if (env.VITE_E2E_ACCEPTANCE_BRIDGE) {
+    throw new Error('VITE_E2E_ACCEPTANCE_BRIDGE must never be set in a release build');
+  }
   requireHttps(env, 'VITE_API_URL', true);
   requireHttps(env, 'VITE_WEB_URL');
+  if (options.csp !== undefined) assertCspAllowsBackend(options.csp, env.VITE_API_URL);
   const mode = env.DESKTOP_RELEASE_MODE || 'manual_installer';
   if (!['manual_installer', 'signed_updater'].includes(mode)) {
     throw new Error('DESKTOP_RELEASE_MODE must be manual_installer or signed_updater');
@@ -43,7 +75,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const cargo = readFileSync('src-tauri/Cargo.toml', 'utf8').match(/^version = "([^"]+)"/m)?.[1];
   const release = validateRelease(process.env, {
     packageVersion: pkg.version, tauriVersion: tauri.version, cargoVersion: cargo,
-  });
+  }, { csp: tauri.app?.security?.csp ?? '' });
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT,
       `mode=${release.mode}\nincludeUpdaterJson=${release.includeUpdaterJson}\nargs=${release.args}\n`);

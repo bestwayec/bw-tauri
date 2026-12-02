@@ -53,41 +53,102 @@ function storeKey(namespace: string, key: string): string {
   return `${PREFIX}${namespace}.${key}`;
 }
 
+// One connection per page, reopened only if the browser closes it. Opening
+// IndexedDB per keystroke was a measurable cost on HDD-based lab PCs.
+let dbPromise: Promise<IDBDatabase> | null = null;
+let dbFactory: IDBFactory | null = null;
+
 function database(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+  const factory = indexedDB;
+  if (dbPromise && dbFactory === factory) return dbPromise;
+  dbFactory = factory;
+  const opening: Promise<IDBDatabase> = new Promise((resolve, reject) => {
+    const request = factory.open(DB_NAME, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      const forget = () => {
+        if (dbPromise === opening) dbPromise = null;
+      };
+      // Another tab/version upgrade or a browser-initiated close.
+      db.onversionchange = () => {
+        db.close();
+        forget();
+      };
+      db.onclose = forget;
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   });
+  dbPromise = opening;
+  opening.catch(() => {
+    if (dbPromise === opening) dbPromise = null;
+  });
+  return opening;
 }
 
-async function idbRun<T>(
+/**
+ * Exam answers must survive a power cut, not only an app crash. Chromium
+ * (WebView2) commits IndexedDB with "relaxed" durability by default, which can
+ * report success before the data reaches the disk; writes ask for "strict".
+ */
+function transactionOf(db: IDBDatabase, mode: IDBTransactionMode): IDBTransaction {
+  return mode === 'readwrite'
+    ? db.transaction(STORE, mode, { durability: 'strict' })
+    : db.transaction(STORE, mode);
+}
+
+/**
+ * Runs `body` on a fresh transaction of a live connection (one reopen if the
+ * cached connection was closed). `body` is called synchronously after the
+ * transaction is created so its requests and handlers are attached while the
+ * transaction is still active.
+ */
+async function withTransaction<T>(
+  mode: IDBTransactionMode,
+  body: (tx: IDBTransaction) => Promise<T>,
+): Promise<T> {
+  let db = await database();
+  let tx: IDBTransaction;
+  try {
+    tx = transactionOf(db, mode);
+  } catch {
+    dbPromise = null;
+    db = await database();
+    tx = transactionOf(db, mode);
+  }
+  return body(tx);
+}
+
+function idbRun<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
-  const db = await database();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
+  return withTransaction(mode, (tx) => new Promise<T>((resolve, reject) => {
     const request = run(tx.objectStore(STORE));
-    tx.oncomplete = () => {
-      db.close();
-      resolve(request.result);
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
-    tx.onabort = () => {
-      db.close();
-      reject(tx.error);
-    };
-  });
+    tx.oncomplete = () => resolve(request.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  }));
 }
 
-/** Every record of the object store; the caller filters by namespace prefix. */
-async function idbList(): Promise<OfflineRecord[]> {
-  const records = await idbRun<OfflineRecord[]>('readonly', (store) => store.getAll() as IDBRequest<OfflineRecord[]>);
+function prefixRange(prefix: string): IDBKeyRange | null {
+  try {
+    return typeof IDBKeyRange !== 'undefined' ? IDBKeyRange.bound(prefix, `${prefix}\uffff`) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The records of one namespace. A key range keeps the 10-second answer sync
+ * from loading every cached exam payload in the store on each tick.
+ */
+async function idbList(prefix: string): Promise<OfflineRecord[]> {
+  const range = prefixRange(prefix);
+  const records = await idbRun<OfflineRecord[]>('readonly', (store) =>
+    (range ? store.getAll(range) : store.getAll()) as IDBRequest<OfflineRecord[]>,
+  );
   return Array.isArray(records)
     ? records.filter((record) => record && typeof record.key === 'string')
     : [];
@@ -143,7 +204,7 @@ export async function offlineList(namespace: string): Promise<Array<{ key: strin
   try {
     let records: OfflineRecord[];
     if (offlineStoreBackend() === 'indexeddb') {
-      records = await idbList();
+      records = await idbList(prefix);
     } else {
       const store = localStore();
       if (store) {
@@ -189,9 +250,7 @@ export async function offlineDeleteIfValue(namespace: string, key: string, expec
   const storageKey = storeKey(namespace, key);
   try {
     if (offlineStoreBackend() === 'indexeddb') {
-      const db = await database();
-      return await new Promise<boolean>((resolve, reject) => {
-        const tx = db.transaction(STORE, 'readwrite');
+      return await withTransaction('readwrite', (tx) => new Promise<boolean>((resolve, reject) => {
         let removed = false;
         const store = tx.objectStore(STORE);
         const read = store.get(storageKey);
@@ -201,9 +260,9 @@ export async function offlineDeleteIfValue(namespace: string, key: string, expec
             removed = true;
           }
         };
-        tx.oncomplete = () => { db.close(); resolve(removed); };
-        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
-      });
+        tx.oncomplete = () => resolve(removed);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      }));
     }
     const store = localStore();
     if (store) {
@@ -219,6 +278,10 @@ export async function offlineDeleteIfValue(namespace: string, key: string, expec
 
 /** Drop a whole namespace (e.g. when an attempt is finished). */
 export async function offlinePurge(namespace: string): Promise<void> {
+  if (offlineStoreBackend() === 'indexeddb') {
+    const range = prefixRange(`${PREFIX}${namespace}.`);
+    if (range && (await idbRun('readwrite', (store) => store.delete(range)).then(() => true, () => false))) return;
+  }
   const entries = await offlineList(namespace).catch(() => []);
   for (const entry of entries) {
     await offlineDelete(namespace, entry.key).catch(() => false);
@@ -245,10 +308,7 @@ export async function updateDurableOfflineValue<T>(
     }
     return write();
   }
-  const db = await database();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
+  return withTransaction('readwrite', (tx) => new Promise<T>((resolve, reject) => {
       const store = tx.objectStore(STORE);
       const request = store.get(storageKey);
       let next: { value: string; result: T };
@@ -264,10 +324,7 @@ export async function updateDurableOfflineValue<T>(
       };
       tx.oncomplete = () => resolve(next.result);
       tx.onabort = () => reject(failure ?? tx.error ?? new Error('Offline write was interrupted'));
-    });
-  } finally {
-    db.close();
-  }
+  }));
 }
 
 /** Account removal must report storage errors to the caller. */

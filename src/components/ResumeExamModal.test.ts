@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getActiveMockSession,
   getActiveExamSession,
@@ -169,4 +169,58 @@ it('calculates deadline for standard tests using durationMinutes and startedAt',
     start: { ...testSession.start, startedAt: oldStartedAt },
   };
   expect(isSessionExpired(expiredTestSession)).toBe(true);
+});
+
+describe("resume follows the server's current timing", () => {
+  it("replaces the cached deadlines with the server's (extension or early close)", async () => {
+    const { withServerTiming } = await import("./ResumeExamModal");
+    const cached = { attemptId: "a", deadlineAt: "2026-12-02T10:00:00Z", overallDeadlineAt: "2026-12-02T10:00:00Z", sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "2026-12-02T09:00:00Z" } as never;
+    const extended = withServerTiming(cached, { deadlineAt: "2026-12-02T10:05:00Z", overallDeadlineAt: "2026-12-02T10:05:00Z", sectionDeadlines: { reading: "2026-12-02T10:05:00Z" }, serverTime: "2026-12-02T09:30:00Z" });
+    expect(extended).toMatchObject({ deadlineAt: "2026-12-02T10:05:00Z", sectionDeadlines: { reading: "2026-12-02T10:05:00Z" }, serverTime: "2026-12-02T09:30:00Z" });
+    const closed = withServerTiming(cached, { deadlineAt: "2026-12-02T09:31:00Z", overallDeadlineAt: "2026-12-02T09:31:00Z", sectionDeadlines: null, serverTime: "2026-12-02T09:30:00Z" });
+    expect(closed).toMatchObject({ deadlineAt: "2026-12-02T09:31:00Z", overallDeadlineAt: "2026-12-02T09:31:00Z", sectionDeadlines: null });
+  });
+
+  it("keeps cached values the server did not send", async () => {
+    const { withServerTiming } = await import("./ResumeExamModal");
+    const cached = { attemptId: "a", deadlineAt: "2026-12-02T10:00:00Z", overallDeadlineAt: null, sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "x" } as never;
+    expect(withServerTiming(cached, { deadlineAt: "2026-12-02T10:00:00Z", serverTime: "y" })).toMatchObject({ sectionDeadlines: { reading: "2026-12-02T10:00:00Z" }, serverTime: "y" });
+  });
+});
+
+describe("crash-durable active exam session recovery", () => {
+  it("recovers active mock session from durable store when localStorage is lost on hard crash", async () => {
+    const {
+      persistActiveMockSession,
+      getActiveExamSession,
+      getActiveExamSessionDurable,
+      clearActiveExamSession,
+      ACTIVE_MOCK_SESSION_KEY,
+    } = await import("./ResumeExamModal");
+    const { useSessionStore } = await import("@/lib/session-store");
+
+    useSessionStore.setState({ profile: { id: "student-crash-1", role: "student" } as never });
+    persistActiveMockSession(
+      { id: "mock-crash-1", title: "Writing Crash Test" } as never,
+      { attemptId: "attempt-crash-1", deadlineAt: null } as never,
+      "writing",
+    );
+    // Allow async strict-durability mirror write to settle
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Simulate WebView2 hard-killed before localStorage LevelDB flushed to disk
+    localStorage.removeItem(ACTIVE_MOCK_SESSION_KEY);
+    expect(getActiveExamSession("student-crash-1")).toBeNull();
+
+    const recovered = await getActiveExamSessionDurable("student-crash-1");
+    expect(recovered?.kind).toBe("mock");
+    expect(recovered?.start.attemptId).toBe("attempt-crash-1");
+    // Other student must never see it
+    expect(await getActiveExamSessionDurable("student-other")).toBeNull();
+
+    // Clearing removes both localStorage and durable store
+    clearActiveExamSession();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await getActiveExamSessionDurable("student-crash-1")).toBeNull();
+  });
 });

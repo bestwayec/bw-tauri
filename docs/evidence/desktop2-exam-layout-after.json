@@ -1,0 +1,233 @@
+[
+ {
+  "view": "Reading DTM",
+  "size": "360x640",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": false,
+  "answerVisiblePx": 0,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading DTM",
+  "size": "390x844",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading DTM",
+  "size": "768x1024",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading DTM",
+  "size": "1024x768",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading DTM",
+  "size": "1280x720",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading DTM",
+  "size": "1366x768",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading DTM",
+  "size": "1920x1080",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "360x640",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": false,
+  "answerVisiblePx": 0,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "390x844",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "768x1024",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "1024x768",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "1280x720",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "1366x768",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Reading CDI",
+  "size": "1920x1080",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 43.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "360x640",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": false,
+  "answerVisiblePx": 0,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "390x844",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 368.6875,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "768x1024",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": false,
+  "answerVisiblePx": 250.5,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "1024x768",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": false,
+  "answerVisiblePx": 339.1875,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "1280x720",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 368.6875,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "1366x768",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 368.6875,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ },
+ {
+  "view": "Writing",
+  "size": "1920x1080",
+  "timerOnScreen": true,
+  "submitOnScreen": true,
+  "nextOnScreen": true,
+  "answerOnScreen": true,
+  "answerVisiblePx": 368.6875,
+  "horizontalOverflowPx": 0,
+  "reachable": true
+ }
+]

@@ -1,0 +1,43 @@
+{
+  "version": "1.0.12",
+  "notes": "Corrected manifest candidate (not published)",
+  "pub_date": "2026-11-19T14:42:40Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMG1EcU9yZEJOcnAySCtVR2pyR25qTWNnNzJ4ZFBnRWV3eG84Z3ZDQ2Vqc1RueUZQblRRcmJHd1d6MHFlVHFDU0JNTDJhWm1RK212NTcrQTE0azRHZGdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MjMyCWZpbGU6QmVzdHdheSBBcHBfMS4wLjEyX3g2NC1zZXR1cC5leGUKVnArY1NtR0ZBc3A3YU5lUDczYVg0clJSeFBPdHk0SjR0Q244b2VKdVVOcTlZQWJBb2MzcnhFbmxKUnBwYitXTmZpcGswQTR2M1dIZWdyYi90S21pREE9PQo=",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_1.0.12_x64-setup.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMG1EcU9yZEJOcnAySCtVR2pyR25qTWNnNzJ4ZFBnRWV3eG84Z3ZDQ2Vqc1RueUZQblRRcmJHd1d6MHFlVHFDU0JNTDJhWm1RK212NTcrQTE0azRHZGdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MjMyCWZpbGU6QmVzdHdheSBBcHBfMS4wLjEyX3g2NC1zZXR1cC5leGUKVnArY1NtR0ZBc3A3YU5lUDczYVg0clJSeFBPdHk0SjR0Q244b2VKdVVOcTlZQWJBb2MzcnhFbmxKUnBwYitXTmZpcGswQTR2M1dIZWdyYi90S21pREE9PQo=",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_1.0.12_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMHQrMXpLRE5SNExWbUozR3lvbkg5VzNWTGZyRk00ekp5VUFURzAwb0xmUlVxMjYxRXQ1b015N2JsbEhrQ2p2L1RpSlowNXl0dTUwdmhPSDFoN2grbWc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MDk2CWZpbGU6QmVzdHdheSBBcHBfMS4wLjEyX2FtZDY0LkFwcEltYWdlCk9iS3BiVlQyVGZaVkpITGlnRFE2WVl3M2IrU0JheUF3TjlSU3dwNFBGTktteWhzYTVRK3FPYW9kMjd5b0hwYnFoOGYxbnhIUVJaN2JYM1llVFl5UkJnPT0K",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_1.0.12_amd64.AppImage"
+    },
+    "linux-x86_64-appimage": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMHQrMXpLRE5SNExWbUozR3lvbkg5VzNWTGZyRk00ekp5VUFURzAwb0xmUlVxMjYxRXQ1b015N2JsbEhrQ2p2L1RpSlowNXl0dTUwdmhPSDFoN2grbWc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MDk2CWZpbGU6QmVzdHdheSBBcHBfMS4wLjEyX2FtZDY0LkFwcEltYWdlCk9iS3BiVlQyVGZaVkpITGlnRFE2WVl3M2IrU0JheUF3TjlSU3dwNFBGTktteWhzYTVRK3FPYW9kMjd5b0hwYnFoOGYxbnhIUVJaN2JYM1llVFl5UkJnPT0K",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_1.0.12_amd64.AppImage"
+    },
+    "linux-x86_64-deb": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMGdmUGZsV3RrSkNMMkljL0g3QTdmZkdWZ3gyZDdlQ2N2THIvWDBMdWdXcDZTZHlscWduR1lNY29qM3lFeHJXTlV0bEt0c3piTis2Rk1rKy9oY2JwdXdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MDk2CWZpbGU6QmVzdHdheSBBcHBfMS4wLjEyX2FtZDY0LmRlYgpYM0FndkkxUzVQU0Y1d2RCYnlsMlI5WGo2UEF5L1BENG04MXg4YnFkTkNaK2c3Rm9EZ0tXbUlNNFpoMGJDc2V3bk16SnQyT2RvaERaTXkrUEFRb2VCZz09Cg==",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_1.0.12_amd64.deb"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMHByYU5jblBheHh6WUlnVWViZGRRNkZSQnN2YWRxN004emFLM3V4VWtHZVVJMjVWSGtBdktPNjY1SmtlL3N6U21wWW1Zbnl3cExDOWtORTd5eVFUV0EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0OTkyCWZpbGU6QmVzdHdheSBBcHAuYXBwLnRhci5negp2Yzl2b2xITmxYTFdVcndNTjMrRTY5eFdnd2VnNmZ5NUVnU0FLR21EdGtlV01HWTFEd0xGaXBIQWhyT0IwL0N6Mi8vM1o1WVNQRmdhazlDOVZuaE5DQT09Cg==",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_x64.app.tar.gz"
+    },
+    "darwin-x86_64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMHByYU5jblBheHh6WUlnVWViZGRRNkZSQnN2YWRxN004emFLM3V4VWtHZVVJMjVWSGtBdktPNjY1SmtlL3N6U21wWW1Zbnl3cExDOWtORTd5eVFUV0EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0OTkyCWZpbGU6QmVzdHdheSBBcHAuYXBwLnRhci5negp2Yzl2b2xITmxYTFdVcndNTjMrRTY5eFdnd2VnNmZ5NUVnU0FLR21EdGtlV01HWTFEd0xGaXBIQWhyT0IwL0N6Mi8vM1o1WVNQRmdhazlDOVZuaE5DQT09Cg==",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_x64.app.tar.gz"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMHNTOWVFZ0Uzb0ptcjhhcDNYdDc4T0czeHM0TDNoU0hKNVR0bmZBZ1FaaWNFcUZYekNOWnV3d1RKL0VxcThVU2JCcHpieEVvZ3JmdFVYbTF3MmdGRUFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MjI5CWZpbGU6QmVzdHdheSBBcHAuYXBwLnRhci5negpLUm1uaXpBQUhySGd1cHFzbFpXSExWMXdlTDNWclZuT0QzREIrQXg3VC82czZEZlNkeWxialJBN0JtbWNYR0Z1NVJkY28xZlVMUEJacy9FNWxSUHJEQT09Cg==",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_aarch64.app.tar.gz"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUeTJDd2JscnZhMHNTOWVFZ0Uzb0ptcjhhcDNYdDc4T0czeHM0TDNoU0hKNVR0bmZBZ1FaaWNFcUZYekNOWnV3d1RKL0VxcThVU2JCcHpieEVvZ3JmdFVYbTF3MmdGRUFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0Mzg0MjI5CWZpbGU6QmVzdHdheSBBcHAuYXBwLnRhci5negpLUm1uaXpBQUhySGd1cHFzbFpXSExWMXdlTDNWclZuT0QzREIrQXg3VC82czZEZlNkeWxialJBN0JtbWNYR0Z1NVJkY28xZlVMUEJacy9FNWxSUHJEQT09Cg==",
+      "url": "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.12/Bestway.App_aarch64.app.tar.gz"
+    }
+  }
+}

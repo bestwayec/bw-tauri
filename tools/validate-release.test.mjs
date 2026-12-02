@@ -51,3 +51,24 @@ for (const mode of ['manual_installer', 'signed_updater']) {
     assert.throws(() => validateRelease(releaseEnv, { ...versions, cargoVersion: '0.5.0' }), /versions must match/);
   });
 }
+
+test('the shipped CSP allows the production backend and no development or wildcard origins', async () => {
+  const { assertCspAllowsBackend } = await import('./validate-release.mjs');
+  const csp = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).app.security.csp;
+  assert.doesNotThrow(() => assertCspAllowsBackend(csp, 'https://api.bestwayec.uz/v1'));
+});
+
+test('a release for a backend the CSP does not allow is refused', () => {
+  const csp = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).app.security.csp;
+  assert.throws(() => validateRelease(env, versions, { csp }), /must allow https:\/\/api\.example\.test/);
+  const devCsp = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).app.security.devCsp;
+  const devEnv = { ...env, VITE_API_URL: 'https://api.bestwayec.uz/v1' };
+  assert.throws(() => validateRelease(devEnv, versions, { csp: devCsp }), /CSP/);
+});
+
+test('a release with VITE_E2E_ACCEPTANCE_BRIDGE set is refused', () => {
+  assert.throws(
+    () => validateRelease({ ...env, VITE_E2E_ACCEPTANCE_BRIDGE: '1' }, versions),
+    /VITE_E2E_ACCEPTANCE_BRIDGE/,
+  );
+});

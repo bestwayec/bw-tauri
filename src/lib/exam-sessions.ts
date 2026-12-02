@@ -12,6 +12,8 @@ export interface ExamAttemptSession {
   status: MockAttemptStatus;
   startedAt: string;
   deadlineAt: string | null;
+  overallDeadlineAt?: string | null;
+  sectionDeadlines?: Record<string, string> | null;
   serverTime: string;
 }
 

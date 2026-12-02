@@ -256,6 +256,26 @@ export function contrastThemePalette(theme: ContrastTheme): { bg: string; text: 
   }
 }
 
+/**
+ * The server's answer-sheet numbers (displayNumber, else number) when every
+ * question in the section has a distinct positive one; null means "number the
+ * questions 1..n". A practice scope can skip questions (e.g. 8–13 only), and
+ * gap tokens in the passage refer to these numbers.
+ */
+export function serverQuestionNumbers(groups: Array<{ questions?: Array<{ id?: unknown; number?: unknown; displayNumber?: unknown }> }>): Map<string, number> | null {
+  const out = new Map<string, number>();
+  const seen = new Set<number>();
+  for (const g of groups) {
+    for (const q of g?.questions ?? []) {
+      const value = Number.isInteger(q.displayNumber) && (q.displayNumber as number) > 0 ? (q.displayNumber as number) : q.number;
+      if (!Number.isInteger(value) || (value as number) < 1 || seen.has(value as number)) return null;
+      seen.add(value as number);
+      out.set(String(q.id), value as number);
+    }
+  }
+  return out.size ? out : null;
+}
+
 /** Mock section -> parts (one backend group per part), global numbering. */
 export function mockSectionToParts(
   section: MockShapedSection,
@@ -264,12 +284,16 @@ export function mockSectionToParts(
 ): UIPart[] {
   const norm = normalizeMockSection(section);
   const groups = norm.groups;
+  const numbers = serverQuestionNumbers(groups);
   let n = 0;
   return groups.map((g: any, gi: number) => {
     const rawQuestions = (g?.questions || []);
     const questions: UIQuestion[] = [...rawQuestions]
       .sort((a: any, b: any) => (a.sortOrder ?? a.order ?? 0) - (b.sortOrder ?? b.order ?? 0) || (a.number ?? a.question_number ?? 0) - (b.number ?? b.question_number ?? 0))
-      .map((q) => ({ ...toUIQuestion(q), number: ++n }));
+      .map((q) => {
+        ++n;
+        return { ...toUIQuestion(q), number: numbers?.get(String(q.id)) ?? n };
+      });
     const startSec = parseAudioStartSec(g.audioStartSec, g.stimulusRef);
     return {
       key: g.id || g.key || `part-${gi + 1}`,
@@ -279,7 +303,9 @@ export function mockSectionToParts(
       title: g.title ?? null,
       instructions: g.instructions ?? null,
       passageText: g.passageText ?? g.contentHtml ?? null,
-      contentHtml: g.contentHtml ?? g.passageText ?? null,
+      // A passage is a gap document only when it carries gap tokens; otherwise the
+      // question column would show the whole reading passage a second time.
+      contentHtml: g.contentHtml ?? (typeof g.passageText === "string" && gapNumbersIn(g.passageText).length > 0 ? g.passageText : null),
       contentLayout: g.contentLayout ?? null,
       optionsReusable: g.optionsReusable,
       audioUrl: mockGroupAudioUrl(g, attemptId, timed && norm.skill === "listening") ?? g.audioUrl ?? null,

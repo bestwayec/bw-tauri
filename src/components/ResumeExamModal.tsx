@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSessionStore } from "@/lib/session-store";
-import { getAttemptSession } from "@/lib/exam-sessions";
+import { getAttemptSession, type ExamAttemptSession } from "@/lib/exam-sessions";
 import { getTestAttemptSession } from "@/lib/tests";
 import { readPendingAnswers, clearAttemptCache } from "@/lib/offline-exam";
+import { offlineDelete, offlineGet, offlinePut } from "@/lib/offline-store";
 import type { MockExamListItem, MockStartResult, MockSkill } from "@/lib/mocks";
 import type { TestListItem, StartResult } from "@/lib/tests";
 
@@ -26,6 +27,8 @@ export interface ActiveTestSession {
 export type ActiveExamSession = ActiveMockSession | ActiveTestSession;
 
 export const ACTIVE_MOCK_SESSION_KEY = "bw_active_mock_session";
+const ACTIVE_SESSION_STORE_NS = "active_exam_session";
+const ACTIVE_SESSION_STORE_KEY = "current";
 
 export function persistActiveMockSession(
   mock: MockExamListItem,
@@ -43,7 +46,11 @@ export function persistActiveMockSession(
       chosen,
       at: Date.now(),
     };
-    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, JSON.stringify(session));
+    const serialized = JSON.stringify(session);
+    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, serialized);
+    // Mirror in strict-durability IndexedDB so a hard crash or power cut before
+    // WebView2 flushes localStorage LevelDB still restores the Resume dialog.
+    void offlinePut(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY, serialized).catch(() => undefined);
   } catch {
     /* private storage fallback */
   }
@@ -63,7 +70,9 @@ export function persistActiveTestSession(
       start,
       at: Date.now(),
     };
-    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, JSON.stringify(session));
+    const serialized = JSON.stringify(session);
+    localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, serialized);
+    void offlinePut(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY, serialized).catch(() => undefined);
   } catch {
     /* private storage fallback */
   }
@@ -75,6 +84,7 @@ export function clearActiveMockSession() {
   } catch {
     /* ignore */
   }
+  void offlineDelete(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY).catch(() => undefined);
 }
 
 export const clearActiveExamSession = clearActiveMockSession;
@@ -100,6 +110,22 @@ export function getSessionDeadline(session: ActiveExamSession): string | null {
   );
 }
 
+/**
+ * The cached start payload with the server's CURRENT timing. A teacher may have
+ * extended the attempt or the exam window may have closed since the local copy
+ * was saved; resuming must follow the server, not the copy.
+ */
+export function withServerTiming(start: MockStartResult, server: Partial<ExamAttemptSession>): MockStartResult {
+  const has = (key: keyof ExamAttemptSession) => Object.prototype.hasOwnProperty.call(server, key);
+  return {
+    ...start,
+    deadlineAt: has("deadlineAt") ? server.deadlineAt ?? null : start.deadlineAt,
+    overallDeadlineAt: has("overallDeadlineAt") ? server.overallDeadlineAt ?? null : start.overallDeadlineAt,
+    sectionDeadlines: has("sectionDeadlines") ? server.sectionDeadlines ?? null : start.sectionDeadlines,
+    serverTime: server.serverTime ?? start.serverTime,
+  };
+}
+
 export function isSessionExpired(session: ActiveExamSession, now = Date.now()): boolean {
   const deadline = getSessionDeadline(session);
   if (!deadline) return false;
@@ -107,9 +133,8 @@ export function isSessionExpired(session: ActiveExamSession, now = Date.now()): 
   return !Number.isNaN(parsed) && parsed <= now;
 }
 
-export function getActiveExamSession(explicitOwnerId?: string | null): ActiveExamSession | null {
+function parseActiveExamSession(raw: string | null, explicitOwnerId?: string | null): ActiveExamSession | null {
   try {
-    const raw = localStorage.getItem(ACTIVE_MOCK_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ActiveExamSession>;
     const targetOwner = explicitOwnerId !== undefined ? explicitOwnerId : useSessionStore.getState().profile?.id;
@@ -127,6 +152,38 @@ export function getActiveExamSession(explicitOwnerId?: string | null): ActiveExa
     const mockSession = parsed as ActiveMockSession;
     if (!mockSession.mock?.id || !mockSession.start?.attemptId) return null;
     return { ...mockSession, kind: "mock" };
+  } catch {
+    return null;
+  }
+}
+
+export function getActiveExamSession(explicitOwnerId?: string | null): ActiveExamSession | null {
+  try {
+    return parseActiveExamSession(localStorage.getItem(ACTIVE_MOCK_SESSION_KEY), explicitOwnerId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Crash-durable lookup: checks localStorage first, then falls back to the
+ * strict-durability IndexedDB mirror if WebView2 was hard-killed before
+ * localStorage flushed to disk.
+ */
+export async function getActiveExamSessionDurable(explicitOwnerId?: string | null): Promise<ActiveExamSession | null> {
+  const fromLocal = getActiveExamSession(explicitOwnerId);
+  if (fromLocal) return fromLocal;
+  try {
+    const raw = await offlineGet(ACTIVE_SESSION_STORE_NS, ACTIVE_SESSION_STORE_KEY);
+    const parsed = parseActiveExamSession(raw, explicitOwnerId);
+    if (parsed && raw) {
+      try {
+        localStorage.setItem(ACTIVE_MOCK_SESSION_KEY, raw);
+      } catch {
+        /* ignore */
+      }
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -170,6 +227,7 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
     isExamActive ? null : getActiveExamSession(useSessionStore.getState().profile?.id),
   );
   const [dismissed, setDismissed] = useState(false);
+  const serverTimingRef = useRef<{ attemptId: string; start: MockStartResult } | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [verification, setVerification] = useState<VerificationState>({
     checking: true,
@@ -186,7 +244,18 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
       return;
     }
     const found = getActiveExamSession(currentProfileId);
-    setSession(found);
+    if (found) {
+      setSession(found);
+      return;
+    }
+    setSession(null);
+    let cancelled = false;
+    void getActiveExamSessionDurable(currentProfileId).then((durable) => {
+      if (!cancelled && durable) setSession(durable);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isExamActive, currentProfileId]);
 
   // Deep verification of the found session
@@ -280,11 +349,15 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
                 return;
               }
 
-              // Server-authoritative deadline check with server clock skew
+              // Server-authoritative deadline check with server clock skew. The
+              // runner resumes with these server deadlines (see withServerTiming).
+              const serverStart = withServerTiming(session.start as MockStartResult, serverAttempt);
+              serverTimingRef.current = { attemptId: session.start.attemptId, start: serverStart };
+              const serverDeadline = getSessionDeadline({ ...session, start: serverStart } as ActiveExamSession);
               let serverExpired = expired;
-              if (serverAttempt.deadlineAt && serverAttempt.serverTime) {
+              if (serverDeadline && serverAttempt.serverTime) {
                 const serverTimeMs = Date.parse(serverAttempt.serverTime);
-                const deadlineMs = Date.parse(serverAttempt.deadlineAt);
+                const deadlineMs = Date.parse(serverDeadline);
                 if (!Number.isNaN(serverTimeMs) && !Number.isNaN(deadlineMs)) {
                   const skew = serverTimeMs - Date.now();
                   const remainingMs = deadlineMs - (Date.now() + skew);
@@ -790,7 +863,8 @@ export default function ResumeExamModal({ onResume, onResumeTest, isExamActive }
               if (active.kind === "test") {
                 onResumeTest?.(active.test, active.start);
               } else {
-                onResume(active.mock, active.start, active.chosen);
+                const verified = serverTimingRef.current?.attemptId === active.start.attemptId ? serverTimingRef.current.start : null;
+                onResume(active.mock, verified ?? active.start, active.chosen);
               }
             }}
             className={`rounded-xl px-5 py-2 text-xs font-bold transition-all ${

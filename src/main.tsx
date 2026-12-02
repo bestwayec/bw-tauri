@@ -5,6 +5,28 @@ import App from "./App";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import "./styles.css";
 
+if (
+  import.meta.env.VITE_E2E_ACCEPTANCE_BRIDGE === "1" &&
+  typeof window !== "undefined" &&
+  (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")
+) {
+  void Promise.all([
+    import("./lib/api"),
+    import("./lib/session-store"),
+    import("./lib/mocks"),
+    import("./lib/media"),
+    import("./lib/assignments"),
+  ]).then(([api, sessionStore, mocks, media, assignments]) => {
+    (window as unknown as Record<string, unknown>).__BW_ACCEPTANCE__ = {
+      api,
+      useSessionStore: sessionStore.useSessionStore,
+      mocks,
+      media,
+      assignments,
+    };
+  });
+}
+
 const queryClient = new QueryClient();
 
 /**

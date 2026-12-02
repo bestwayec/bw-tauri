@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { get } from "@/lib/api";
+import { fetchRecentAttempts, toResultRows } from "@/lib/admin-results";
 import { useAssessmentOverview } from "@/lib/assessment-overview";
 
 export interface StudentResultRow {
@@ -10,26 +10,29 @@ export interface StudentResultRow {
   examTitle: string;
   program: "IELTS" | "MULTILEVEL";
   date: string;
-  listening: number;
-  reading: number;
-  writing: number;
-  speaking: number;
-  overallBand: number;
-  cefrLevel: string;
+  listening: number | null;
+  reading: number | null;
+  writing: number | null;
+  speaking: number | null;
+  overallBand: number | null;
+  cefrLevel: string | null;
   cheatFlagsCount: number;
-  status: "certified" | "scored" | "flagged";
+  status: "certified" | "scored" | "flagged" | "awaiting_grade";
 }
 
 export default function StudentResults() {
   const [results, setResults] = useState<StudentResultRow[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const res = await get<StudentResultRow[]>("/v1/teacher/results");
-        if (active && Array.isArray(res)) setResults(res);
-      } catch {
-        // empty when unavailable
+        // Existing role-scoped history: teachers get their assignments' attempts, admins all.
+        const { items } = await fetchRecentAttempts();
+        if (active) setResults(toResultRows(items).map((row) => ({ ...row, studentPhone: "", overallBand: row.overall })));
+      } catch (error) {
+        // Never show an empty list as if it were real data.
+        if (active) setLoadError(describeLoadError(error));
       }
     })();
     return () => { active = false; };
@@ -88,15 +91,23 @@ export default function StudentResults() {
     const ieltsList = results.filter((r) => r.program === "IELTS");
     const avgIelts =
       ieltsList.length > 0
-        ? (ieltsList.reduce((acc, r) => acc + r.overallBand, 0) / ieltsList.length).toFixed(1)
+        ? (() => {
+            const bands = ieltsList.map((r) => r.overallBand).filter((v): v is number => v != null);
+            return bands.length ? (bands.reduce((acc, v) => acc + v, 0) / bands.length).toFixed(1) : "—";
+          })()
         : "—";
     const flaggedCount = results.filter((r) => r.cheatFlagsCount > 0).length;
-    const highDistinction = ieltsList.filter((r) => r.overallBand >= 7.5).length;
+    const highDistinction = ieltsList.filter((r) => (r.overallBand ?? 0) >= 7.5).length;
     return { total, avgIelts, flaggedCount, highDistinction };
   }, [results]);
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+          Student results could not be loaded from the server ({loadError}). The list below is not complete.
+        </div>
+      )}
       {/* Toast */}
       {toast && (
         <div className="fixed right-6 top-6 z-50 flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-surface/95 px-5 py-3.5 text-sm font-medium text-emerald-300 shadow-2xl backdrop-blur-xl animate-rise">
@@ -162,7 +173,7 @@ export default function StudentResults() {
                 Universal Assessment Overview
               </span>
               <span className="rounded-full border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-emerald-300">
-                CEFR {prediction?.multilevel?.cefrLevel ?? prediction?.ielts?.cefrLevel ?? "C1"}
+                CEFR {prediction?.multilevel?.cefrLevel ?? prediction?.ielts?.cefrLevel ?? "—"}
               </span>
             </div>
             <h2 className="mt-1.5 text-lg font-bold text-white">
@@ -315,7 +326,7 @@ export default function StudentResults() {
                 <tr key={r.id} className="transition hover:bg-white/[0.02]">
                   <td className="py-3.5 pl-2">
                     <p className="font-semibold text-white">{r.studentName}</p>
-                    <p className="text-[11px] text-white/45">{r.studentId} · {r.studentPhone}</p>
+                    <p className="text-[11px] text-white/45">{r.studentId}{r.studentPhone ? ` · ${r.studentPhone}` : ""}</p>
                   </td>
                   <td className="py-3.5">
                     <p className="font-medium text-white/80">{r.examTitle}</p>
@@ -326,13 +337,13 @@ export default function StudentResults() {
                       {r.program}
                     </span>
                   </td>
-                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{r.listening}</td>
-                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{r.reading}</td>
-                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{r.writing}</td>
-                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{r.speaking}</td>
+                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{fmt(r.listening)}</td>
+                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{fmt(r.reading)}</td>
+                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{fmt(r.writing)}</td>
+                  <td className="py-3.5 text-center font-mono font-bold text-white/80">{fmt(r.speaking)}</td>
                   <td className="py-3.5 text-center">
                     <span className="inline-block rounded-lg bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-black text-emerald-400">
-                      {r.program === "IELTS" ? `Band ${r.overallBand}` : `${r.overallBand} pts`}
+                      {r.overallBand == null ? "Awaiting score" : r.program === "IELTS" ? `Band ${r.overallBand}` : `${r.overallBand} pts`}
                     </span>
                   </td>
                   <td className="py-3.5 text-center">
@@ -385,27 +396,27 @@ export default function StudentResults() {
             <div className="mt-6 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-500/15 to-[#10B981]/5 p-5 text-center">
               <p className="text-xs uppercase tracking-widest text-emerald-300 font-semibold">Overall Achieved Performance</p>
               <p className="mt-2 text-5xl font-black text-white">
-                {selectedStudent.program === "IELTS" ? `Band ${selectedStudent.overallBand}` : `${selectedStudent.overallBand} Points`}
+                {selectedStudent.overallBand == null ? "Awaiting score" : selectedStudent.program === "IELTS" ? `Band ${selectedStudent.overallBand}` : `${selectedStudent.overallBand} Points`}
               </p>
-              <p className="mt-2 text-xs font-bold text-emerald-400">CEFR Framework Level: {selectedStudent.cefrLevel}</p>
+              <p className="mt-2 text-xs font-bold text-emerald-400">CEFR Framework Level: {selectedStudent.cefrLevel ?? "—"}</p>
             </div>
 
             <div className="mt-5 grid grid-cols-4 gap-2 text-center">
               <div className="rounded-xl border border-white/10 bg-black/30 p-3">
                 <p className="text-[10px] text-white/40">Listening</p>
-                <p className="mt-1 font-mono text-base font-bold text-white">{selectedStudent.listening}</p>
+                <p className="mt-1 font-mono text-base font-bold text-white">{fmt(selectedStudent.listening)}</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-black/30 p-3">
                 <p className="text-[10px] text-white/40">Reading</p>
-                <p className="mt-1 font-mono text-base font-bold text-white">{selectedStudent.reading}</p>
+                <p className="mt-1 font-mono text-base font-bold text-white">{fmt(selectedStudent.reading)}</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-black/30 p-3">
                 <p className="text-[10px] text-white/40">Writing</p>
-                <p className="mt-1 font-mono text-base font-bold text-white">{selectedStudent.writing}</p>
+                <p className="mt-1 font-mono text-base font-bold text-white">{fmt(selectedStudent.writing)}</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-black/30 p-3">
                 <p className="text-[10px] text-white/40">Speaking</p>
-                <p className="mt-1 font-mono text-base font-bold text-white">{selectedStudent.speaking}</p>
+                <p className="mt-1 font-mono text-base font-bold text-white">{fmt(selectedStudent.speaking)}</p>
               </div>
             </div>
 
@@ -435,4 +446,16 @@ export default function StudentResults() {
       )}
     </div>
   );
+}
+
+function describeLoadError(error: unknown): string {
+  const status = (error as { status?: unknown } | null)?.status;
+  const code = (error as { code?: unknown } | null)?.code;
+  if (status === 404) return "this server does not provide it yet";
+  if (typeof code === "string" && code) return code;
+  return error instanceof Error && error.message ? error.message : "request failed";
+}
+
+function fmt(value: number | null): string {
+  return value == null ? "—" : String(value);
 }

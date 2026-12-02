@@ -275,6 +275,7 @@ export default function Dashboard({ studentName, onNavigate, onStart, onStartMoc
         mode: choice.mode,
         flow: choice.flow,
         section: choice.section,
+        ...(picker?.assignmentId ? { assignmentId: picker.assignmentId } : {}),
       });
       setPicker(null);
       onStartMock(mock, start, choice.section);

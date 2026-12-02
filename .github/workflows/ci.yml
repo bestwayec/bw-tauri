@@ -34,7 +34,7 @@ jobs:
         run: npm test
 
       - name: Desktop release planning tests
-        run: node --test tools/release-platforms.test.mjs tools/updater-manifest.test.mjs tools/publish-updater-manifest.test.mjs
+        run: node --test tools/release-platforms.test.mjs tools/updater-manifest.test.mjs tools/publish-updater-manifest.test.mjs tools/minisign-verify.test.mjs tools/validate-release.test.mjs
 
       - name: Android signing and security tests
         run: node --test tools/android-signing.test.mjs tools/android-security.test.mjs tools/android-oauth.test.mjs
@@ -57,6 +57,12 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rustfmt
+        working-directory: src-tauri
+        run: cargo fmt --check
 
       - name: Rust cache
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2

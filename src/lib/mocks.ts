@@ -75,6 +75,8 @@ export type MockQuestionType =
 export interface MockShapedQuestion {
   id: string;
   number: number;
+  /** The number the server shows the student (IELTS/Multilevel answer-sheet numbering). */
+  displayNumber?: number;
   sortOrder: number;
   type: MockQuestionType;
   prompt: string;
@@ -271,6 +273,12 @@ export async function listMockExams(program?: ExamProgram, practiceLevel?: Pract
 
 export interface MockStartOptions {
   mode?: MockAttemptMode;
+  /**
+   * Classroom assignment this attempt answers. The server links the attempt
+   * to the assignment (teacher results and grading queue, homework status,
+   * assignment open/close window) only when the start request carries it.
+   */
+  assignmentId?: string;
   flow?: 'single_skill' | 'full_test';
   /**
    * Single-section practice: the backend narrows the attempt scope to this
@@ -392,6 +400,7 @@ export function normalizeMockQuestion(q: any, idx: number): MockShapedQuestion {
   return {
     id: String(q.id ?? q._id ?? q.question_id ?? `q-${num}-${idx}`),
     number: num,
+    ...(Number.isInteger(q.displayNumber) && q.displayNumber > 0 ? { displayNumber: q.displayNumber as number } : {}),
     sortOrder: sort,
     type: normalizeQuestionType(rawType),
     prompt: String(q.prompt ?? q.text ?? q.question ?? ""),
@@ -715,6 +724,7 @@ export async function startMockExam(
     payload.section_filter = section;
     payload.skills = [section];
   }
+  if (opts?.assignmentId) payload.assignmentId = opts.assignmentId;
   const raw = await post<unknown>(`/mock/exams/${encodeURIComponent(examId)}/start`, payload);
   const normalized = normalizeMockStartResult(raw);
   return parseOrThrow("POST /mock/exams/:id/start", MockStartResultSchema, normalized);

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { dtmQuestionColorClass, questionState, type QState, type SimulatorMode } from "./model";
 
 export interface PartTab {
@@ -50,6 +51,11 @@ const STATE_CLASS: Record<QState, string> = {
  */
 export default function BottomNav(p: Props) {
   const isDtm = p.simulatorMode === "dtm";
+  // The palette is one scrollable row; keep the current question in view.
+  const currentRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    currentRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [p.currentQ]);
   return (
     <footer className="exam-bottomnav" data-simulator-mode={p.simulatorMode ?? "cdi"}>
       <div className="exam-parts" role="tablist" aria-label="Parts">
@@ -82,6 +88,7 @@ export default function BottomNav(p: Props) {
               onClick={() => p.onJumpQ(i)}
               aria-label={`Question ${i + 1}, ${a ? "answered" : "unanswered"}${isFlagged ? ", flagged for review" : ""}${i === p.currentQ ? ", current" : ""}`}
               aria-current={i === p.currentQ ? "step" : undefined}
+              ref={i === p.currentQ ? currentRef : undefined}
               className={`exam-qbtn ${STATE_CLASS[st]}${dtmClass}`}
             >
               {i + 1}{a && <span aria-hidden="true"> ✓</span>}{isFlagged && <span aria-hidden="true"> ⚑</span>}

@@ -81,6 +81,16 @@ describe("single-section start", () => {
     });
   });
 
+  it("links an assigned exam to its classroom assignment (teacher grading, homework status)", async () => {
+    vi.mocked(post).mockResolvedValueOnce(startResult());
+    await startMockExam("mock-1", { mode: "timed", flow: "single_skill", section: "writing", assignmentId: "assignment-7" });
+    expect(post).toHaveBeenCalledWith("/mock/exams/mock-1/start", expect.objectContaining({ assignmentId: "assignment-7" }));
+    vi.mocked(post).mockResolvedValueOnce(startResult());
+    await startMockExam("mock-1", { mode: "practice", section: "writing" });
+    const calls = vi.mocked(post).mock.calls;
+    expect(calls[calls.length - 1]?.[1]).not.toHaveProperty("assignmentId");
+  });
+
   it("keeps Full Mock free of any section scope", async () => {
     vi.mocked(post).mockResolvedValueOnce(startResult({ flowMode: "full_test", currentSkill: "listening" }));
     await startMockExam("mock-1", { mode: "timed", flow: "full_test" });

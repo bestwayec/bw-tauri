@@ -54,16 +54,34 @@ jobs:
           $installers = @(Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe)
           if ($installers.Count -ne 1 -or $installers[0].Length -eq 0) { throw 'Expected one nonempty NSIS installer' }
           Get-FileHash $installers[0].FullName -Algorithm SHA256 | Format-List
-      - name: Install and launch the Windows app on a clean runner
+      - name: Upgrade, launch, relaunch and uninstall the Windows app on a clean runner
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $installer = Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe | Select-Object -First 1
-          $installDir = Join-Path $env:RUNNER_TEMP 'Bestway-Native-Acceptance'
+          # A destination with spaces and Uzbek letters, as on real student PCs.
+          $installDir = Join-Path $env:RUNNER_TEMP "Bestway Native Acceptance O$([char]0x02BB)zbek"
           if (Test-Path $installDir) { throw 'Expected an empty install destination' }
+          # Upgrade path: install the last published release first, then the candidate over it.
+          $previous = Join-Path $env:RUNNER_TEMP 'previous-release'
+          gh release download v1.0.12 --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir $previous
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the published v1.0.12 installer' }
+          $previousInstaller = Get-ChildItem $previous -Filter '*_x64-setup.exe' | Select-Object -First 1
+          $old = Start-Process $previousInstaller.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($old.ExitCode -ne 0) { throw "Previous release installer exited with $($old.ExitCode)" }
+          $executable = Join-Path $installDir 'bestway-app.exe'
+          if (!(Test-Path $executable)) { throw 'Previous release executable missing' }
+          Write-Host "Installed previous release $((Get-Item $executable).VersionInfo.ProductVersion)"
           $install = Start-Process $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
-          $executable = Join-Path $installDir 'bestway-app.exe'
           if (!(Test-Path $executable)) { throw 'Executable missing after installation' }
+          $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installed = (Get-Item $executable).VersionInfo.ProductVersion
+          if ($installed -notlike "$expected*") { throw "Upgrade left version $installed, expected $expected" }
+          $upgrade = "Upgrade v1.0.12 -> $installed into a path with spaces and Unicode: OK"
+          Write-Host $upgrade
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $upgrade
           $startup = [Diagnostics.Stopwatch]::StartNew()
           $app = Start-Process $executable -PassThru
           try {
@@ -144,9 +162,32 @@ jobs:
                 }
               }
             }
+            # A second launch must hand over to the running instance and exit.
+            $second = Start-Process $executable -PassThru
+            if (!$second.WaitForExit(20000)) { throw 'A second launch did not exit (single-instance handoff)' }
+            $app.Refresh()
+            if ($app.HasExited) { throw 'The running instance exited when launched a second time' }
+            Write-Host 'Second launch handed over to the running instance: OK'
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'Second launch handed over to the running instance: OK'
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
           }
+          # Uninstall removes the program; report whether user data was kept.
+          # Roaming holds logs; Local holds the WebView2 profile (IndexedDB answer mirror).
+          $dataDirs = @((Join-Path $env:APPDATA 'uz.bestwayec.app'), (Join-Path $env:LOCALAPPDATA 'uz.bestwayec.app'))
+          $before = ($dataDirs | ForEach-Object { "$_=$(Test-Path $_)" }) -join '; '
+          Write-Host "User data before uninstall: $before"
+          $uninstaller = Join-Path $installDir 'uninstall.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Uninstaller missing' }
+          $removal = Start-Process $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($removal.ExitCode -ne 0) { throw "Uninstaller exited with $($removal.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Test-Path $executable) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $executable) { throw 'Executable still present after uninstall' }
+          $after = ($dataDirs | ForEach-Object { "$_=$(Test-Path $_)" }) -join '; '
+          $removed = "Silent uninstall removed the program; user data after uninstall: $after"
+          Write-Host $removed
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $removed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: bestway-windows-x64-validation

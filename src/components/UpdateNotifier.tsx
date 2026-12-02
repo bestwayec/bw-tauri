@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { openInBrowser } from "@/lib/oauth";
 import { dismissVersion, probeDownloadUrl, takeSignedUpdate, type UpdateInfo } from "@/lib/version";
@@ -16,7 +16,7 @@ type Props = {
   deferInstall?: boolean;
 };
 
-type Status = "idle" | "downloading" | "installing" | "opening" | "error";
+type Status = "idle" | "downloading" | "downloaded" | "installing" | "opening" | "error";
 
 const TEXT = {
   uz: {
@@ -28,6 +28,8 @@ const TEXT = {
     deferred: "Imtihon davom etmoqda — yangilanish imtihondan keyin o'rnatiladi. Hozir hech narsa qayta ishga tushmaydi.",
     action: "Yuklab olish va yangilash",
     downloading: "Yuklanmoqda…",
+    install: "O'rnatish va qayta ishga tushirish",
+    downloadedDeferred: "Yangilanish yuklab olindi. Imtihon tugagach o'rnatishingiz mumkin.",
     installing: "O'rnatilmoqda…",
     opening: "Ochilmoqda…",
     failed: "Yangilanishni o'rnatib bo'lmadi. Keyinroq qayta urinib ko'ring.",
@@ -42,6 +44,8 @@ const TEXT = {
     deferred: "An exam is in progress — the update will install after you finish. Nothing restarts meanwhile.",
     action: "Download & update",
     downloading: "Downloading…",
+    install: "Install & restart",
+    downloadedDeferred: "The update is downloaded. You can install it after the exam.",
     installing: "Installing…",
     opening: "Opening…",
     failed: "The update could not be installed. Please try again later.",
@@ -71,6 +75,10 @@ export default function UpdateNotifier({ update, onClose, deferInstall }: Props)
   const [lang, setLang] = useState<AppLanguage>(() => getAppLanguage());
   useEffect(() => onUiPrefsChange(() => setLang(getAppLanguage())), []);
   const t = TEXT[lang];
+  // Read at the moment a download finishes: an exam may have started while
+  // the package was downloading, and installing then would restart the app.
+  const deferRef = useRef(Boolean(deferInstall));
+  deferRef.current = Boolean(deferInstall);
 
   const close = () => {
     dismissVersion(update.latest);
@@ -105,13 +113,28 @@ export default function UpdateNotifier({ update, onClose, deferInstall }: Props)
     if (busy) return;
     setError(null);
     setProgress(null);
+    if (signed && status === "downloaded" && signed.install) {
+      if (deferRef.current) return;
+      try {
+        setStatus("installing");
+        await signed.install();
+        const proc = await import("@tauri-apps/plugin-process");
+        await proc.relaunch();
+      } catch (err) {
+        console.error("[updater] Signed update install failed:", err);
+        setError(t.failed);
+        setStatus("error");
+      }
+      return;
+    }
     if (signed) {
+      if (deferRef.current) return;
       try {
         setStatus("downloading");
         console.log(`[updater] Installing signed update ${signed.version}...`);
         let total = 0;
         let downloaded = 0;
-        await signed.downloadAndInstall((e) => {
+        const onEvent = (e: { event: string; data?: unknown }) => {
           if (e.event === "Started") {
             total = (e.data as { contentLength?: number })?.contentLength ?? 0;
             setProgress(0);
@@ -122,15 +145,28 @@ export default function UpdateNotifier({ update, onClose, deferInstall }: Props)
           } else if (e.event === "Finished") {
             setProgress(100);
           }
-        });
+        };
+        if (signed.download && signed.install) {
+          await signed.download(onEvent);
+          // Never install (which closes the app on Windows) during an exam.
+          if (deferRef.current) {
+            setStatus("downloaded");
+            return;
+          }
+          setStatus("installing");
+          await signed.install();
+        } else {
+          await signed.downloadAndInstall(onEvent);
+        }
         setStatus("installing");
         const proc = await import("@tauri-apps/plugin-process");
         await proc.relaunch();
         return;
       } catch (err) {
         console.error("[updater] Signed update failed:", err);
-        // A verified installer page is still a safe second route.
-        if (manualUrl) {
+        // A verified installer page is still a safe second route, but never
+        // open a browser over a running exam (it would take focus).
+        if (manualUrl && !deferRef.current) {
           const exists = await probeDownloadUrl(manualUrl);
           if (exists) {
             await openManually(manualUrl);
@@ -159,7 +195,9 @@ export default function UpdateNotifier({ update, onClose, deferInstall }: Props)
         ? t.installing
         : status === "opening"
           ? t.opening
-          : t.action;
+          : status === "downloaded"
+            ? t.install
+            : t.action;
 
   return (
     <div
@@ -237,7 +275,7 @@ export default function UpdateNotifier({ update, onClose, deferInstall }: Props)
 
             {deferInstall ? (
               <p className="w-full text-xs leading-snug text-white/50">
-                {t.deferred}
+                {status === "downloaded" ? t.downloadedDeferred : t.deferred}
               </p>
             ) : (
               (canAct || status !== "idle") && (

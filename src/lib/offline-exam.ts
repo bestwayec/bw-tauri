@@ -47,8 +47,11 @@ export async function readCachedExam<T = unknown>(attemptId: string): Promise<T 
   }
 }
 
-// Preserve keystroke order even when separate IndexedDB opens finish out of order.
+// Preserve keystroke order even when separate IndexedDB writes finish out of
+// order, and coalesce: while one write for a question is committing, only the
+// newest pending value is written next (each write is a durable disk flush).
 const answerWrites = new Map<string, Promise<boolean>>();
+const queuedAnswers = new Map<string, string>();
 
 /** Mirror one answer locally before it reaches the server. */
 export async function cacheAnswer(
@@ -57,10 +60,19 @@ export async function cacheAnswer(
   response: string,
 ): Promise<boolean> {
   const key = `${attemptId}:${questionId}`;
-  const previous = answerWrites.get(key) ?? Promise.resolve(true);
   const entry = JSON.stringify({ questionId, response, at: Date.now() });
-  const write = previous.catch(() => false).then(() => offlinePut(answersNamespace(attemptId), questionId, entry));
-  answerWrites.set(key, write);
+  const alreadyQueued = queuedAnswers.has(key);
+  queuedAnswers.set(key, entry);
+  if (!alreadyQueued) {
+    const previous = answerWrites.get(key) ?? Promise.resolve(true);
+    const next = previous.catch(() => false).then(() => {
+      const latest = queuedAnswers.get(key) ?? entry;
+      queuedAnswers.delete(key);
+      return offlinePut(answersNamespace(attemptId), questionId, latest);
+    });
+    answerWrites.set(key, next);
+  }
+  const write = answerWrites.get(key) as Promise<boolean>;
   try { return await write; }
   catch { return false; }
   finally { if (answerWrites.get(key) === write) answerWrites.delete(key); }
@@ -166,8 +178,24 @@ export async function flushOfflineSyncQueue(
   return payload.length;
 }
 
+/** Essay copies written by the editor in builds up to 1.0.12 (never cleaned up). */
+function clearLegacyEssayCopies(attemptId: string): void {
+  try {
+    const prefix = `examui.essay.${attemptId}.`;
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** Forget everything cached for a finished attempt. */
 export async function clearAttemptCache(attemptId: string): Promise<void> {
+  clearLegacyEssayCopies(attemptId);
   await offlineDelete(EXAM_NAMESPACE, attemptId).catch(() => false);
   await offlineDelete(TIMER_NAMESPACE, attemptId).catch(() => false);
   await offlinePurge(answersNamespace(attemptId)).catch(() => undefined);

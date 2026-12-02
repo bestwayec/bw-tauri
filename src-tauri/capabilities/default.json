@@ -24,9 +24,12 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://**" },
-        { "url": "http://localhost:**" },
-        { "url": "http://127.0.0.1:**" }
+        { "url": "https://bestwayec.uz/**" },
+        { "url": "https://www.bestwayec.uz/**" },
+        { "url": "https://api.bestwayec.uz/**" },
+        { "url": "https://github.com/bestwayec/bw-tauri/releases/**" },
+        { "url": "http://localhost:*" },
+        { "url": "http://127.0.0.1:*" }
       ]
     },
     "deep-link:default",

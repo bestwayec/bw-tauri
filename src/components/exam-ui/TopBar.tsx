@@ -115,7 +115,7 @@ export default function TopBar(p: Props) {
           {p.sectionTitle} · {p.partLabel}
         </span>
         {p.partsNav && p.partsNav.parts.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--ex-line)] p-0.5 ml-2">
+          <div className="exam-topbar-parts flex flex-wrap items-center gap-1 rounded-lg border border-[var(--ex-line)] p-0.5 ml-2">
             {p.partsNav.parts.map((prt, idx) => (
               <button
                 key={prt.label}
@@ -296,14 +296,14 @@ export default function TopBar(p: Props) {
           <button
             type="button"
             onClick={p.onSubmit}
-            className="rounded-lg bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-black px-3.5 py-1.5 text-xs shadow-md shadow-emerald-500/25 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="exam-topbar-submit rounded-lg bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-black px-3.5 py-1.5 text-xs shadow-md shadow-emerald-500/25 active:scale-95 transition-all flex shrink-0 items-center gap-1.5 cursor-pointer"
             title="Review questions and submit exam"
           >
             <span className="w-2 h-2 rounded-full bg-slate-950" />
             Review &amp; Submit
           </button>
         )}
-        <button type="button" onClick={p.onExit} className="exam-btn-ghost" title="Leave exam">
+        <button type="button" onClick={p.onExit} className="exam-btn-ghost exam-topbar-leave" title="Leave exam">
           Leave
         </button>
       </div>

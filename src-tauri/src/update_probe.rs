@@ -13,7 +13,12 @@ use std::time::Duration;
 
 /// Hosts that serve published desktop installers. Redirect targets (GitHub's
 /// asset CDN) are followed by the HTTP client and need not be listed.
-const ALLOWED_HOSTS: &[&str] = &["github.com", "bestwayec.uz", "www.bestwayec.uz", "api.bestwayec.uz"];
+const ALLOWED_HOSTS: &[&str] = &[
+    "github.com",
+    "bestwayec.uz",
+    "www.bestwayec.uz",
+    "api.bestwayec.uz",
+];
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -75,7 +80,9 @@ mod tests {
         assert!(probe_url_allowed(
             "https://github.com/bestwayec/bw-tauri/releases/download/v1.0.10/Bestway.App_1.0.10_x64-setup.exe"
         ));
-        assert!(probe_url_allowed("https://bestwayec.uz/media/downloads/Bestway.App_1.0.10_x64-setup.exe"));
+        assert!(probe_url_allowed(
+            "https://bestwayec.uz/media/downloads/Bestway.App_1.0.10_x64-setup.exe"
+        ));
     }
 
     #[test]
