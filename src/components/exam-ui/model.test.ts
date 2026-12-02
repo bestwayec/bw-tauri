@@ -269,3 +269,26 @@ describe("orphanGaps", () => {
     expect(orphanGaps(html, [1, 9])).toEqual([]);
   });
 });
+
+describe("real-backend reading shapes", () => {
+  it("keeps the server's question numbers when a practice scope skips questions", async () => {
+    const { mockSectionToParts, serverQuestionNumbers } = await import("./model");
+    const section = {
+      skill: "reading", title: "Reading", groups: [{
+        id: "g1", title: "Passage 1", instructions: "Questions 8–13", passageText: "A long passage without gaps.", contentHtml: null,
+        questions: [8, 9, 10].map((n) => ({ id: `q${n}`, number: n, displayNumber: n, sortOrder: n, type: "sentence_completion", prompt: `Q${n} ______`, options: [] })),
+      }],
+    };
+    const parts = mockSectionToParts(section as never, "attempt-1", false);
+    expect(parts[0].questions.map((q) => q.number)).toEqual([8, 9, 10]);
+    expect(serverQuestionNumbers([{ questions: [{ id: "a", number: 2 }, { id: "b", number: 2 }] }])).toBeNull();
+  });
+
+  it("does not turn a plain reading passage into a second gap document", async () => {
+    const { mockSectionToParts } = await import("./model");
+    const plain = { skill: "reading", title: "R", groups: [{ id: "g", passageText: "Plain passage.", contentHtml: null, questions: [{ id: "q1", number: 1, sortOrder: 1, type: "short_answer", prompt: "?", options: [] }] }] };
+    expect(mockSectionToParts(plain as never, "a", false)[0].contentHtml).toBeNull();
+    const gapped = { skill: "reading", title: "R", groups: [{ id: "g", passageText: 'Notes <span data-gap="1"></span>', contentHtml: null, questions: [{ id: "q1", number: 1, sortOrder: 1, type: "note_completion", prompt: "", options: [] }] }] };
+    expect(mockSectionToParts(gapped as never, "a", false)[0].contentHtml).toContain('data-gap="1"');
+  });
+});

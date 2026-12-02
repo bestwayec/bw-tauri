@@ -75,6 +75,8 @@ export type MockQuestionType =
 export interface MockShapedQuestion {
   id: string;
   number: number;
+  /** The number the server shows the student (IELTS/Multilevel answer-sheet numbering). */
+  displayNumber?: number;
   sortOrder: number;
   type: MockQuestionType;
   prompt: string;
@@ -392,6 +394,7 @@ export function normalizeMockQuestion(q: any, idx: number): MockShapedQuestion {
   return {
     id: String(q.id ?? q._id ?? q.question_id ?? `q-${num}-${idx}`),
     number: num,
+    ...(Number.isInteger(q.displayNumber) && q.displayNumber > 0 ? { displayNumber: q.displayNumber as number } : {}),
     sortOrder: sort,
     type: normalizeQuestionType(rawType),
     prompt: String(q.prompt ?? q.text ?? q.question ?? ""),
