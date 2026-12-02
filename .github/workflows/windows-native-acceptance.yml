@@ -1,0 +1,147 @@
+# Native Windows acceptance of the INSTALLED app against a real BestWay Django backend on the same runner.
+# Test-only: the installer is built for https://bestway-native.test (CI-only hostname with a throwaway
+# certificate trusted on this runner) and is uploaded as an unsigned TEST artifact, never released.
+name: Windows native acceptance (real backend)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-native-real-backend:
+    runs-on: windows-latest
+    timeout-minutes: 80
+    env:
+      # Pinned, read-only copy of bestwayec/bestway (backend not modified).
+      BACKEND_REF: 3d7ad7671a9d9991ffd20affe98b98709598e296
+      DATABASE_URL: postgresql://postgres:root@localhost:5432/bestway_acceptance_local
+      DJANGO_SETTINGS_MODULE: config.settings.local
+      DJANGO_SECRET_KEY: ci-native-acceptance-only-django-secret-0123456789abcdef
+      JWT_SECRET: ci-native-acceptance-only-jwt-secret-0123456789
+      ALLOWED_HOSTS: bestway-native.test,localhost,127.0.0.1
+      CORS_ALLOWED_ORIGINS: http://tauri.localhost,https://tauri.localhost,tauri://localhost
+      PUBLIC_URL: https://bestway-native.test
+      ASSESSMENT_PROVIDER: none
+      PGPASSWORD: root
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: bestwayec/bestway
+          ref: ${{ env.BACKEND_REF }}
+          path: bestway-backend
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24.13.0"
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6 (same pin as bestwayec/bestway CI)
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Start PostgreSQL and create the disposable acceptance database
+        shell: pwsh
+        run: |
+          $service = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $service.Name -StartupType Manual
+          Start-Service -Name $service.Name
+          "PSQL=$env:PGBIN\psql.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "STORAGE_DIR=$env:RUNNER_TEMP\bwstorage" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & "$env:PGBIN\psql.exe" -U postgres -h localhost -c "CREATE DATABASE bestway_acceptance_local"
+          if ($LASTEXITCODE -ne 0) { throw 'database creation failed' }
+
+      - name: Apply the backend's Prisma schema
+        working-directory: bestway-backend/backend
+        shell: pwsh
+        run: |
+          $env:DATABASE_URL = "$env:DATABASE_URL`?schema=public"
+          npx --yes prisma@5.22.0 migrate deploy
+          if ($LASTEXITCODE -ne 0) { throw 'prisma migrate deploy failed' }
+
+      - name: Install Django, migrate and seed synthetic content
+        working-directory: bestway-backend/backend-django
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements/base.txt cryptography
+          if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
+          New-Item -ItemType Directory -Force -Path $env:STORAGE_DIR | Out-Null
+          python manage.py migrate --noinput
+          if ($LASTEXITCODE -ne 0) { throw 'migrate failed' }
+          python manage.py seed_multilevel_writing_speaking
+          if ($LASTEXITCODE -ne 0) { throw 'seed failed' }
+
+      - name: Start the backend and trust a throwaway TLS certificate for bestway-native.test
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'django.log'
+          Start-Process -FilePath python -ArgumentList 'manage.py','runserver','127.0.0.1:8011','--noreload' `
+            -WorkingDirectory 'bestway-backend/backend-django' -RedirectStandardOutput $log -RedirectStandardError "$log.err" -WindowStyle Hidden
+          $certDir = Join-Path $env:RUNNER_TEMP 'native-cert'
+          python e2e/native/make-test-cert.py $certDir
+          certutil -addstore -f Root (Join-Path $certDir 'cert.der')
+          if ($LASTEXITCODE -ne 0) { throw 'could not trust the test certificate' }
+          Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`n127.0.0.1 bestway-native.test"
+          "CERT_DIR=$certDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NODE_EXTRA_CA_CERTS=$certDir\cert.pem" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8011/v1/desktop-version | Out-Null; break } catch { Start-Sleep -Seconds 1 }
+          }
+
+      - run: npm ci --include=dev
+
+      - name: Build the acceptance NSIS installer (test-only API origin)
+        shell: pwsh
+        env:
+          VITE_API_URL: https://bestway-native.test/v1
+          VITE_WEB_URL: https://bestway-native.test
+        run: |
+          $overlay = Join-Path $env:RUNNER_TEMP 'native-acceptance.conf.json'
+          node e2e/native/make-acceptance-config.mjs https://bestway-native.test $overlay
+          npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis --config $overlay
+          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
+
+      - name: Install, then drive the installed app's WebView2 against the real backend
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe | Select-Object -First 1
+          $installDir = Join-Path $env:RUNNER_TEMP "Bestway Native O$([char]0x02BB)zbek"
+          $install = Start-Process $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          $env:PROXY_CMD = "python e2e/native/tls-proxy.py `"$env:CERT_DIR\cert.pem`" `"$env:CERT_DIR\key.pem`" 443 8011"
+          $env:SHOTS = Join-Path $env:RUNNER_TEMP 'native-shots'
+          node e2e/native/windows-real-backend.cjs (Join-Path $installDir 'bestway-app.exe') (Join-Path $env:RUNNER_TEMP 'native-report.json')
+          $code = $LASTEXITCODE
+          Get-Content (Join-Path $env:RUNNER_TEMP 'native-report.json') | Write-Host
+          $uninstall = Start-Process (Join-Path $installDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          Write-Host "Uninstall exit $($uninstall.ExitCode)"
+          if ($code -ne 0) { throw "Native acceptance failed ($code)" }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: windows-native-acceptance-evidence
+          path: |
+            ${{ runner.temp }}/native-report.json
+            ${{ runner.temp }}/native-shots
+            ${{ runner.temp }}/django.log
+            ${{ runner.temp }}/django.log.err
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: UNSIGNED-TEST-ONLY-bestway-acceptance-installer
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: warn
+          retention-days: 7
