@@ -400,6 +400,67 @@ const sections = {
     await skipCamera(page);
     await page.locator('.exam-input, input[type=radio], input[type=text], textarea').first().waitFor({ timeout: 20000 });
     await shot(page, 'ielts-reading-runner');
+
+    // Annotation Engine 2.0 real-interaction check on IELTS Reading passage:
+    // find a repeated word (>=2 occurrences), select ONLY the second occurrence,
+    // highlight Yellow, and verify mark count === 1 (never highlights other occurrences).
+    const repeated = await page.evaluate(() => {
+      const root = document.querySelector('.exam-passage[data-annotatable-root="true"]');
+      if (!root) return null;
+      const leaves = Array.from(root.querySelectorAll('[data-anno-off]'));
+      const full = leaves.map((l) => l.textContent || '').join(' ');
+      const freq = new Map();
+      for (const m of full.matchAll(/\b([A-Za-z]{4,})\b/g)) {
+        const w = m[1];
+        freq.set(w, (freq.get(w) || 0) + 1);
+      }
+      const word = [...freq.entries()].find(([, n]) => n >= 2)?.[0];
+      if (!word) return null;
+      let seen = 0;
+      for (const leaf of leaves) {
+        const txt = leaf.textContent || '';
+        const re = new RegExp(`\\b${word}\\b`, 'g');
+        let m;
+        while ((m = re.exec(txt))) {
+          seen++;
+          if (seen === 2 && leaf.firstChild) {
+            const range = document.createRange();
+            range.setStart(leaf.firstChild, m.index);
+            range.setEnd(leaf.firstChild, m.index + word.length);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            root.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            return { word, occurrences: freq.get(word) };
+          }
+        }
+      }
+      return null;
+    });
+    if (repeated) {
+      const toolbar = page.locator('.exam-passage [role="toolbar"][aria-label="Text tools"]');
+      const toolbarVisible = await toolbar.waitFor({ timeout: 5000 }).then(() => true, () => false);
+      check('ielts', 'annotation toolbar opens for exact passage text selection', toolbarVisible, repeated);
+      if (toolbarVisible) {
+        await toolbar.getByRole('button', { name: 'Highlight Yellow' }).click();
+        await sleep(200);
+        const marks = await page.locator('.exam-passage mark.exam-mark-yellow').allTextContents();
+        check('ielts', 'highlighting one repeated word marks only that occurrence (not all occurrences)', marks.length === 1 && marks[0] === repeated.word, {
+          word: repeated.word,
+          totalOccurrences: repeated.occurrences,
+          markedCount: marks.length,
+        });
+        // Undo & Redo via keyboard
+        await page.keyboard.press('Control+z');
+        await sleep(150);
+        const afterUndo = await page.locator('.exam-passage mark.exam-mark-yellow').count();
+        await page.keyboard.press('Control+y');
+        await sleep(150);
+        const afterRedo = await page.locator('.exam-passage mark.exam-mark-yellow').count();
+        check('ielts', 'annotation undo (Ctrl+Z) and redo (Ctrl+Y) work deterministically', afterUndo === 0 && afterRedo === 1, { afterUndo, afterRedo });
+      }
+    }
+
     // Passage 1 serves sentence-completion gaps (server practice scope); answer them in the runner.
     let answered = 0;
     const inputs = page.locator('input.exam-input');
