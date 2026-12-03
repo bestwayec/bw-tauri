@@ -1,15 +1,43 @@
 import { useEffect, useRef, useState } from "react";
 import { useBlobMedia } from "@/lib/media";
-import { getVolume, setVolume } from "@/lib/volume";
+import { getVolume, setVolume, VOLUME_EVENT } from "@/lib/volume";
 import { fmtCountdown, parseAudioStartSec } from "./model";
 
 const REVIEW_SEC = 45;
+
+/** Play a short, gentle 520 Hz → 660 Hz test chime through WebAudio at `volume` (0..100). */
+export function playHeadphoneTestTone(volume: number): boolean {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return false;
+    const ctx = new AudioCtx();
+    const gain = ctx.createGain();
+    const level = Math.max(0.02, Math.min(1, volume / 100)) * 0.18;
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(level, ctx.currentTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    osc.frequency.setValueAtTime(660, ctx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.48);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 650);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 type Props = {
   /** Remote group audio URL (may include ?attemptId= for replay counting). */
   src: string | null;
   title: string;
-  /** Timed exam: play once, no pause/seek, then a 2:00 review countdown. */
+  /** Timed exam: play once, no pause/seek, then a review countdown. */
   strict: boolean;
   /** Optional part timestamp in seconds (or via stimulusRef JSON {"startSec": ...}). */
   audioStartSec?: number | null;
@@ -55,11 +83,14 @@ export default function ListeningEngine({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [started, setStarted] = useState(false);
   const [ended, setEnded] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [ready, setReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [reviewLeft, setReviewLeft] = useState<number | null>(null);
   const [vol, setVol] = useState(() => getVolume());
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [toneStatus, setToneStatus] = useState<string | null>(null);
   const doneRef = useRef(false);
   const lastTimeRef = useRef(0);
   const onEndedRef = useRef(onEnded);
@@ -72,6 +103,8 @@ export default function ListeningEngine({
   useEffect(() => {
     setStarted(false);
     setEnded(false);
+    setBuffering(false);
+    setReady(false);
     setCurrentTime(0);
     setDuration(0);
     setReviewLeft(null);
@@ -79,6 +112,30 @@ export default function ListeningEngine({
     doneRef.current = false;
     lastTimeRef.current = 0;
   }, [src]);
+
+  // Keep local slider and <audio> element synced with TopBar volume slider.
+  useEffect(() => {
+    const sync = () => {
+      const next = getVolume();
+      setVol(next);
+      if (audioRef.current) audioRef.current.volume = next / 100;
+    };
+    window.addEventListener(VOLUME_EVENT, sync);
+    return () => window.removeEventListener(VOLUME_EVENT, sync);
+  }, []);
+
+  // Warn if audio output device disconnects or changes during playback.
+  useEffect(() => {
+    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    if (!md || typeof md.addEventListener !== "function") return;
+    const onDeviceChange = () => {
+      if (started && !ended) {
+        setPlaybackError("Audio output device changed. Check your headphones and click Resume if sound stopped.");
+      }
+    };
+    md.addEventListener("devicechange", onDeviceChange);
+    return () => md.removeEventListener("devicechange", onDeviceChange);
+  }, [started, ended]);
 
   // When switching parts on a shared single audio track (or when startSec changes),
   // automatically seek to the part's start timestamp.
@@ -107,10 +164,17 @@ export default function ListeningEngine({
     if (audioRef.current) audioRef.current.volume = v / 100;
   }
 
+  function handleTestSound() {
+    const ok = playHeadphoneTestTone(vol);
+    setToneStatus(ok ? "Test tone played — adjust volume if needed." : "Audio context unavailable on this device.");
+    window.setTimeout(() => setToneStatus(null), 3200);
+  }
+
   async function playOnce() {
     const el = audioRef.current;
     if (!el || started) return;
     setStarted(true);
+    setPlaybackError(null);
     try {
       el.volume = getVolume() / 100;
       if (resolvedStartSec != null) {
@@ -119,16 +183,19 @@ export default function ListeningEngine({
       await el.play();
     } catch {
       setStarted(false);
+      setPlaybackError("Could not start audio playback. Check your sound settings and click Play again.");
     }
   }
 
   function handleEnded() {
     setEnded(true);
+    setBuffering(false);
     onEndedRef.current?.();
     if (strict) setReviewLeft(REVIEW_SEC); // Official 45s review buffer before auto-transition
   }
 
   function handleLoadedMetadata() {
+    setReady(true);
     if (audioRef.current && audioRef.current.duration && !isNaN(audioRef.current.duration)) {
       setDuration(audioRef.current.duration);
     }
@@ -148,6 +215,7 @@ export default function ListeningEngine({
   }
 
   function handleAudioError(e: React.SyntheticEvent<HTMLAudioElement, Event>) {
+    setBuffering(false);
     const mediaError = (e.currentTarget as HTMLAudioElement).error;
     let message = "Audio playback interrupted. Check your headphones or sound settings.";
     if (mediaError) {
@@ -201,14 +269,24 @@ export default function ListeningEngine({
   if (!strict) {
     return (
       <div className="exam-audio">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="exam-audio-title">{title}</p>
-          {resolvedStartSec != null && (
-            <span className="text-[11px] font-mono opacity-70">
-              Part start: {fmtCountdown(resolvedStartSec * 1000)}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {resolvedStartSec != null && (
+              <span className="text-[11px] font-mono text-[var(--ex-muted)]">
+                Part start: {fmtCountdown(resolvedStartSec * 1000)}
+              </span>
+            )}
+            <button type="button" onClick={handleTestSound} className="exam-btn-ghost exam-btn-xs">
+              🎧 Test sound
+            </button>
+          </div>
         </div>
+        {toneStatus && (
+          <p role="status" className="text-[11px] text-[var(--ex-success)] mt-1">
+            {toneStatus}
+          </p>
+        )}
         {/* eslint-disable-next-line jsx-a11y/media-has-caption -- captions track below */}
         <audio
           ref={audioRef}
@@ -238,6 +316,12 @@ export default function ListeningEngine({
         preload="auto"
         controlsList="nodownload noplaybackrate"
         onLoadedMetadata={handleLoadedMetadata}
+        onCanPlay={() => {
+          setReady(true);
+          setBuffering(false);
+        }}
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => setBuffering(false)}
         onTimeUpdate={handleTimeUpdate}
         onPause={handlePause}
         onSeeking={handleSeeking}
@@ -247,17 +331,56 @@ export default function ListeningEngine({
       >
         <track kind="captions" />
       </audio>
-      <div className="flex items-center justify-between gap-2">
-        <p className="exam-audio-title">{title}</p>
-        {resolvedStartSec != null && (
-          <span className="text-[11px] font-mono opacity-70">
-            Part start: {fmtCountdown(resolvedStartSec * 1000)}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <p className="exam-audio-title">{title}</p>
+          <span
+            className="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
+            style={{
+              background: buffering ? "var(--ex-warn-bg)" : "var(--ex-success-bg)",
+              color: buffering ? "var(--ex-warn)" : "var(--ex-success)",
+              borderColor: buffering ? "var(--ex-warn-line)" : "var(--ex-success)",
+            }}
+            role="status"
+          >
+            {ended ? "Completed" : buffering ? "Buffering…" : started ? "Playing" : ready ? "Audio ready" : "Preparing…"}
           </span>
-        )}
+        </div>
+        <div className="flex items-center gap-2">
+          {resolvedStartSec != null && (
+            <span className="text-[11px] font-mono text-[var(--ex-muted)]">
+              Part start: {fmtCountdown(resolvedStartSec * 1000)}
+            </span>
+          )}
+          {!started && (
+            <button
+              type="button"
+              onClick={handleTestSound}
+              className="exam-btn-ghost exam-btn-xs"
+              title="Play a brief test tone to check your headphones before starting the recording"
+            >
+              🎧 Test sound
+            </button>
+          )}
+        </div>
       </div>
 
+      {toneStatus && (
+        <p role="status" className="text-[11px] text-[var(--ex-success)] mt-1">
+          {toneStatus}
+        </p>
+      )}
+
       {playbackError && (
-        <div className="flex items-center justify-between gap-2 my-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs animate-fade-in">
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 my-2 px-3 py-1.5 rounded-xl border text-xs"
+          style={{
+            background: "var(--ex-warn-bg)",
+            borderColor: "var(--ex-warn-line)",
+            color: "var(--ex-warn)",
+          }}
+        >
           <span>⚠️ {playbackError}</span>
           <button
             type="button"
@@ -271,7 +394,7 @@ export default function ListeningEngine({
                 }
               }
             }}
-            className="underline hover:text-white font-semibold ml-auto"
+            className="underline font-semibold ml-auto"
           >
             Qayta ijro etish (Resume)
           </button>
@@ -280,30 +403,30 @@ export default function ListeningEngine({
 
       {/* Real-time Tamper-Proof Progress Bar */}
       <div className="w-full my-2 pointer-events-none select-none">
-        <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden border border-white/5">
+        <div className="w-full bg-[var(--ex-line)] rounded-full h-2 overflow-hidden">
           <div
-            className="bg-emerald-500 h-full transition-all duration-150 ease-linear rounded-full shadow-[0_0_8px_rgba(16,185,129,0.5)]"
-            style={{ width: `${progressPct}%` }}
+            className="h-full transition-all duration-150 ease-linear rounded-full"
+            style={{ width: `${progressPct}%`, background: "var(--ex-accent)" }}
           />
         </div>
-        <div className="flex justify-between items-center text-[10px] font-mono text-white/60 mt-1">
+        <div className="flex justify-between items-center text-[10px] font-mono text-[var(--ex-muted)] mt-1">
           <span>{fmtCountdown(currentTime * 1000)}</span>
           <span>{duration > 0 ? fmtCountdown(duration * 1000) : "--:--"}</span>
         </div>
       </div>
 
-      <div className="exam-audio-row flex items-center justify-between gap-3">
+      <div className="exam-audio-row flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => void playOnce()}
           disabled={started}
           className={`exam-btn-primary px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            started ? "opacity-60 cursor-not-allowed" : "shadow-lg shadow-emerald-500/20 active:scale-95"
+            started ? "opacity-60 cursor-not-allowed" : "active:scale-95"
           }`}
         >
           {started ? (ended ? "Audio completed (played once)" : "Playing… (tamper-proof)") : "▶ Play audio (strictly once)"}
         </button>
-        <label className="exam-vol flex items-center gap-1.5 text-xs text-white/70">
+        <label className="exam-vol flex items-center gap-1.5 text-xs text-[var(--ex-ink)]">
           🔊
           <input
             type="range"
@@ -314,17 +437,23 @@ export default function ListeningEngine({
             aria-label="Volume"
             className="exam-range-sm"
           />
+          <span className="font-mono text-[11px] text-[var(--ex-muted)] w-8">{vol}%</span>
         </label>
         {reviewLeft != null && reviewLeft > 0 && (
           <span
-            className="exam-review px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold animate-pulse"
+            className="exam-review px-3 py-1 rounded-lg border text-xs font-mono font-bold"
+            style={{
+              background: "var(--ex-warn-bg)",
+              borderColor: "var(--ex-warn-line)",
+              color: "var(--ex-warn)",
+            }}
             aria-live="polite"
           >
             Review: {fmtCountdown(reviewLeft * 1000)} (Auto-next)
           </span>
         )}
       </div>
-      <p className="exam-audio-note text-[11px] text-white/50 mt-1">
+      <p className="exam-audio-note text-[11px] text-[var(--ex-muted)] mt-1">
         In this official section, the recording plays <strong>strictly once</strong>. Seeking and pausing are disabled.
       </p>
     </div>

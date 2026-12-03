@@ -1,3 +1,4 @@
+import AnnotatableText from "./annotation/AnnotatableText";
 import { widgetFor } from "./model";
 import type { UIQuestion, UIPart } from "./model";
 import {
@@ -15,6 +16,10 @@ import {
 export interface QuestionGroupProps {
   part: UIPart;
   attemptId?: string;
+  /** Storage scope for static prompt/instruction annotations (omitted = plain text). */
+  annotationScope?: string;
+  /** True during strict timed exams (suppresses handwriting OCR upload on Writing). */
+  strictTimed?: boolean;
   answers: Record<string, string>;
   flags: Record<string, boolean>;
   uploadNotes?: Record<string, string>;
@@ -61,7 +66,18 @@ export default function QuestionGroup(p: QuestionGroupProps) {
         <h3 className="exam-group-title">
           Questions {first}{first !== last ? `–${last}` : ""}
         </h3>
-        {p.part.instructions && <p className="exam-group-instr">{p.part.instructions}</p>}
+        {p.part.instructions && (
+          p.annotationScope ? (
+            <AnnotatableText
+              scope={p.annotationScope}
+              sourceId={`instr:${p.part.key}`}
+              text={p.part.instructions}
+              className="exam-group-instr"
+            />
+          ) : (
+            <p className="exam-group-instr">{p.part.instructions}</p>
+          )
+        )}
         {list.some((q) => q.kind === 'matching' || q.kind === 'matching_headings') && <p className="exam-group-instr">{p.part.optionsReusable === true ? 'Options may be used more than once.' : 'Use each option at most once.'}</p>}
       </header>
 
@@ -88,9 +104,19 @@ export default function QuestionGroup(p: QuestionGroupProps) {
                   {flagged ? "⚑ flagged" : "⚑ flag"}
                 </button>
               </div>
-              <p className="exam-q-prompt" style={{ fontSize: p.fontSize }}>
-                {q.prompt}
-              </p>
+              {p.annotationScope ? (
+                <AnnotatableText
+                  scope={p.annotationScope}
+                  sourceId={`q:${q.id}`}
+                  text={q.prompt}
+                  className="exam-q-prompt"
+                  style={{ fontSize: p.fontSize }}
+                />
+              ) : (
+                <p className="exam-q-prompt" style={{ fontSize: p.fontSize }}>
+                  {q.prompt}
+                </p>
+              )}
               <div className="exam-q-widget">
                 {widget === "radio" && (
                   <RadioWidget {...base} onChange={(v, im) => p.onAnswer(q.id, v, im)} />
@@ -125,6 +151,7 @@ export default function QuestionGroup(p: QuestionGroupProps) {
                   <EssayWidget
                     {...base}
                     attemptId={p.attemptId}
+                    strictTimed={p.strictTimed}
                     minWords={q.guidance?.wordMin ?? essayMin(q.prompt, p.part.instructions)}
                     onChange={(v, im) => p.onAnswer(q.id, v, im)}
                   />

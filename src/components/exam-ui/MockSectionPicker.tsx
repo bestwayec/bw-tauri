@@ -186,12 +186,40 @@ export function MockSectionBody({ exam, mode, onCancel, onStart, busy, error }: 
           </ul>
         </div>
 
+        {/* Mode rules & optional CBT interface guide */}
+        <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs text-white/75 space-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              <strong className="text-white">{timed ? "Strict Timed Rules:" : "Practice Mode:"}</strong>{" "}
+              {timed
+                ? "Server-synced timer · Listening plays once · Auto-submits at 00:00"
+                : "No time limit · Unlimited Listening replay · Instant practice feedback"}
+            </span>
+            {exam.questionCount > 0 && (
+              <span className="font-mono text-[11px] text-emerald-300/90">
+                {exam.questionCount} questions
+              </span>
+            )}
+          </div>
+          <details className="text-[11px] text-white/60">
+            <summary className="cursor-pointer font-semibold text-emerald-300 hover:text-emerald-200 select-none">
+              CBT Interface &amp; Highlighter Guide (optional)
+            </summary>
+            <ul className="mt-2 list-disc pl-4 space-y-1 leading-relaxed">
+              <li>Select any text in Reading passages or question stems to highlight in 4 colours, underline, strike through, or attach a private note (only the exact selected words are marked).</li>
+              <li>Keyboard shortcuts: <kbd className="px-1 rounded bg-white/10">Alt+H/B/G/P</kbd> highlight, <kbd className="px-1 rounded bg-white/10">Alt+U</kbd> underline, <kbd className="px-1 rounded bg-white/10">Alt+S</kbd> strike, <kbd className="px-1 rounded bg-white/10">Alt+N</kbd> note, <kbd className="px-1 rounded bg-white/10">Ctrl+Z/Y</kbd> undo/redo.</li>
+              <li>Switch between Dark, Standard light paper, High Contrast, and Grey themes at any time from the top toolbar.</li>
+              <li>Answers and annotations save locally first and sync automatically so your work survives connection drops.</li>
+            </ul>
+          </details>
+        </div>
+
         {busy && (
           <p role="status" className="mt-4 text-xs text-white/50">
             Starting your attempt…
           </p>
         )}
-        <p className="mt-4 text-[11px] leading-relaxed text-white/30">
+        <p className="mt-4 text-[11px] leading-relaxed text-white/40">
           A single-section attempt is submitted on its own — the sections you did not choose are never required, and
           lockdown is released as soon as you submit.
         </p>

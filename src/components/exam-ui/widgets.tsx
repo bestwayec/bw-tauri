@@ -110,7 +110,7 @@ export function MatchingWidget({
       value={value}
       onChange={(e) => onChange(e.target.value, true)}
       aria-label={`Answer for question ${q.number}`}
-      className="exam-select rounded-lg border border-white/10 bg-[#0B0F17] px-3 py-2 text-white font-medium focus:border-emerald-500 focus:outline-none"
+      className="exam-select rounded-lg border border-[var(--ex-line-strong)] bg-[var(--ex-field)] px-3 py-2 text-[var(--ex-ink)] font-medium focus:border-[var(--ex-accent)] focus:outline-none"
       style={{ fontSize }}
     >
       <option value="">— Choose matching option (A–H) —</option>
@@ -159,10 +159,9 @@ import WritingImageOcr from "./WritingImageOcr";
 
 /**
  * Essay editor with live word count, minimum target indicators and handwriting
- * OCR. Durability is owned by the exam runner (`setAnswer`): every change is
- * queued in localStorage and mirrored to IndexedDB until the server
- * acknowledges it. The editor keeps no second copy: one re-wrote acknowledged
- * essays as unsynchronized and restored old text when the student cleared it.
+ * OCR (practice mode only — suppressed in strict timed mode). Durability is
+ * owned by the exam runner (`setAnswer`): every change is queued in localStorage
+ * and mirrored to IndexedDB until the server acknowledges it.
  */
 export function EssayWidget({
   q,
@@ -171,55 +170,77 @@ export function EssayWidget({
   fontSize,
   minWords,
   attemptId,
-}: WidgetProps & { minWords: number | null; attemptId?: string }) {
+  strictTimed = false,
+}: WidgetProps & { minWords: number | null; attemptId?: string; strictTimed?: boolean }) {
   const targetWords = minWords ?? (/task\s*2|part\s*2|essay/i.test(`${q.prompt}`) ? 250 : 150);
   const words = countWords(value);
+  const chars = value.length;
   const isTargetMet = words >= targetWords;
+  const pct = Math.min(100, Math.round((words / Math.max(1, targetWords)) * 100));
 
   return (
-    <div className="space-y-2">
-      <WritingImageOcr
-        attemptId={attemptId}
-        questionId={q.id}
-        currentText={value}
-        onExtractedText={(ocrText, mode) => {
-          const next =
-            mode === "append" && value.trim()
-              ? `${value.trim()}\n\n${ocrText}`
-              : ocrText;
-          onChange(next, true);
-        }}
-      />
+    <div className="space-y-2.5">
+      {!strictTimed && (
+        <WritingImageOcr
+          attemptId={attemptId}
+          questionId={q.id}
+          currentText={value}
+          onExtractedText={(ocrText, mode) => {
+            const next =
+              mode === "append" && value.trim()
+                ? `${value.trim()}\n\n${ocrText}`
+                : ocrText;
+            onChange(next, true);
+          }}
+        />
+      )}
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        rows={12}
+        rows={14}
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         aria-label={`Answer for question ${q.number}`}
-        className="exam-essay w-full rounded-xl border border-white/10 bg-black/20 p-4 font-mono text-white/90 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50 transition-all leading-relaxed"
-        style={{ fontSize }}
+        className="exam-essay w-full rounded-xl border border-[var(--ex-line-strong)] bg-[var(--ex-field)] p-4 text-[var(--ex-ink)] focus:border-[var(--ex-accent)] focus:outline-none leading-relaxed"
+        style={{ fontSize, fontFamily: "var(--ex-font-prose)", lineHeight: 1.65 }}
         placeholder="Type your essay response here…"
       />
+      <div className="w-full h-1.5 rounded-full overflow-hidden bg-[var(--ex-line)]" aria-hidden="true">
+        <div
+          className="h-full transition-all duration-150"
+          style={{
+            width: `${pct}%`,
+            background: isTargetMet ? "var(--ex-success)" : "var(--ex-warn-line)",
+          }}
+        />
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-all ${
-              isTargetMet
-                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                : "bg-amber-500/15 text-amber-400 border-amber-500/30"
-            }`}
+            className="px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 border"
+            style={{
+              background: isTargetMet ? "var(--ex-success-bg)" : "var(--ex-warn-bg)",
+              color: isTargetMet ? "var(--ex-success)" : "var(--ex-warn)",
+              borderColor: isTargetMet ? "var(--ex-success)" : "var(--ex-warn-line)",
+            }}
           >
-            <span className={`w-2 h-2 rounded-full ${isTargetMet ? "bg-emerald-400" : "bg-amber-400 animate-pulse"}`} />
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ background: isTargetMet ? "var(--ex-success)" : "var(--ex-warn-line)" }}
+              aria-hidden="true"
+            />
             {words} / {targetWords} words {isTargetMet ? "— Target met ✓" : `(${targetWords - words} more needed)`}
           </span>
-          <span className="text-[11px] text-white/40 hidden sm:inline">
-            (Task 1: 150 words min · Task 2: 250 words min)
+          <span className="text-[11px] text-[var(--ex-muted)] hidden sm:inline">
+            {chars} chars · Task 1 ≥ 150 · Task 2 ≥ 250
           </span>
         </div>
-        <p className={`exam-count text-xs font-mono text-white/50`}>
-          Auto-saved every 3s
+        <p className="exam-count text-xs font-mono text-[var(--ex-muted)]">
+          Saved locally &amp; synced automatically
         </p>
       </div>
     </div>

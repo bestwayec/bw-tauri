@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { microphoneTrack, openMicrophone, processingSummary } from "@/lib/audio-capture";
+import {
+  getPreferredMicrophone,
+  listAudioInputs,
+  microphoneTrack,
+  openMicrophone,
+  processingSummary,
+  setPreferredMicrophone,
+  type AudioInputDevice,
+} from "@/lib/audio-capture";
 import Waveform from "@/components/exam/Waveform";
 
 /** Length of the microphone test take, in seconds. */
@@ -70,6 +78,8 @@ export default function MicCheck() {
   const [error, setError] = useState<string | null>(null);
   const [clipUrl, setClipUrl] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [inputs, setInputs] = useState<AudioInputDevice[]>([]);
+  const [selectedDevice, setSelectedDevice] = useState<string>(() => getPreferredMicrophone() ?? "");
   // Live stream drives the waveform; the ref stays the owner for cleanup.
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
 
@@ -80,6 +90,27 @@ export default function MicCheck() {
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const alive = useRef(true);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void listAudioInputs().then((list) => {
+        if (active) setInputs(list);
+      });
+    };
+    refresh();
+    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    if (md && typeof md.addEventListener === "function") {
+      md.addEventListener("devicechange", refresh);
+      return () => {
+        active = false;
+        md.removeEventListener("devicechange", refresh);
+      };
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function cleanup() {
     if (permissionTimer.current) window.clearTimeout(permissionTimer.current);
@@ -132,13 +163,16 @@ export default function MicCheck() {
     }, MIC_PERMISSION_TIMEOUT_MS);
     try {
       // Constrained capture: echo cancellation + noise suppression + auto gain.
-      const stream = await openMicrophone();
+      const stream = await openMicrophone(selectedDevice || null);
       if (permissionTimer.current) window.clearTimeout(permissionTimer.current);
       permissionTimer.current = null;
       if (!alive.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      void listAudioInputs().then((list) => {
+        if (alive.current) setInputs(list);
+      });
       streamRef.current = stream;
       setLiveStream(stream);
       chunksRef.current = [];
@@ -220,14 +254,36 @@ export default function MicCheck() {
   return (
     <section className="exam-miccheck" aria-label="Microphone check">
       <div className="exam-miccheck-copy">
-        <p className="exam-miccheck-head">🎙 Microphone check</p>
+        <p className="exam-miccheck-head">🎙 Recorded Mock Speaking · Microphone check</p>
         <p className="exam-miccheck-note">
           {status === "done"
             ? "Play your take back below — if you can hear yourself clearly, this is exactly what the exam will upload."
             : status === "checking"
               ? "Waiting for the browser/OS microphone permission — click Allow when it appears."
-              : `Record ${MIC_CHECK_SECONDS} seconds and listen back before you start. Speaking answers are graded from your recording.`}
+              : `BestWay records your spoken answers for teacher/AI grading (unlike live face-to-face IELTS Speaking). Test your microphone for ${MIC_CHECK_SECONDS}s before starting.`}
         </p>
+        {inputs.length > 0 && (
+          <label className="mt-1.5 inline-flex items-center gap-2 text-xs text-[var(--ex-muted)]">
+            <span>Input:</span>
+            <select
+              value={selectedDevice}
+              disabled={busy}
+              aria-label="Microphone input device"
+              onChange={(e) => {
+                setSelectedDevice(e.target.value);
+                setPreferredMicrophone(e.target.value || null);
+              }}
+              className="rounded-md border border-[var(--ex-line-strong)] bg-[var(--ex-field)] px-2 py-1 text-xs text-[var(--ex-ink)]"
+            >
+              <option value="">System default microphone</option>
+              {inputs.map((d) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {status === "listening" && (
@@ -239,7 +295,7 @@ export default function MicCheck() {
             label="Microphone input"
             elapsedSeconds={Math.max(0, MIC_CHECK_SECONDS - left)}
           />
-          <p className="text-[10px] leading-relaxed text-white/40">
+          <p className="text-[10px] leading-relaxed text-[var(--ex-muted)]">
             Input processing: {processingSummary(microphoneTrack(liveStream))}
           </p>
         </div>

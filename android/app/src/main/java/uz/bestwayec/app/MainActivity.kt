@@ -9,7 +9,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.view.View
@@ -70,6 +76,28 @@ class MainActivity : AppCompatActivity() {
          */
         fun isTrustedOrigin(urlOrOrigin: String?): Boolean =
             !urlOrOrigin.isNullOrBlank() && hasHttpsOrigin(urlOrOrigin, TRUSTED_HOSTS)
+
+        /**
+         * Identifies active examination routes where FLAG_SECURE, FLAG_KEEP_SCREEN_ON,
+         * audio focus, and non-destructive offline recovery apply.
+         */
+        fun isExamPath(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            return url.contains("/mock/run") ||
+                url.contains("/mock/attempt") ||
+                url.contains("/attempt/") ||
+                url.contains("/runner") ||
+                url.contains("/exam") ||
+                url.contains("/student/exam") ||
+                url.contains("/multilevel")
+        }
+
+        /**
+         * Never hard-reload the WebView when an exam SPA is already loaded: doing so
+         * risks disrupting in-flight speech recordings or unsynced React state.
+         */
+        fun shouldReloadOnRetry(isExam: Boolean, pageAlreadyLoaded: Boolean): Boolean =
+            !(isExam && pageAlreadyLoaded)
     }
 
     /**
@@ -271,8 +299,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRetry: MaterialButton
 
     private var hasError = false
+    private var hasLoadedPage = false
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermissionRequest: PermissionRequest? = null
+    private var examAudioFocusRequest: AudioFocusRequest? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -782,16 +813,7 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun isCurrentExam(url: String? = webView.url): Boolean {
-        if (url == null) return false
-        return url.contains("/mock/run") ||
-            url.contains("/mock/attempt") ||
-            url.contains("/attempt/") ||
-            url.contains("/runner") ||
-            url.contains("/exam") ||
-            url.contains("/student/exam") ||
-            url.contains("/multilevel")
-    }
+    private fun isCurrentExam(url: String? = webView.url): Boolean = isExamPath(url)
 
     /** Pull-to-refresh is limited to the dashboard so it can never reload an exam or a form mid-edit. */
     private fun isDashboard(url: String?): Boolean {
@@ -811,14 +833,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestExamAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (examAudioFocusRequest != null) return
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAcceptsDelayedFocusGain(true)
+                    .build()
+                am.requestAudioFocus(req)
+                examAudioFocusRequest = req
+            }
+        } catch (_: Exception) {
+            // Best-effort audio focus — never block the exam.
+        }
+    }
+
+    private fun abandonExamAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                examAudioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                examAudioFocusRequest = null
+            }
+        } catch (_: Exception) {
+            // Ignore cleanup errors.
+        }
+    }
+
     private fun checkExamMode(url: String?) {
         val isExam = isCurrentExam(url)
+        if (!url.isNullOrBlank()) hasLoadedPage = true
         if (isExam) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            requestExamAudioFocus()
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            abandonExamAudioFocus()
         }
         swipeRefresh.isEnabled = !isExam && isDashboard(url)
+    }
+
+    private fun registerNetworkObserver() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    runOnUiThread {
+                        if (offlineLayout.visibility == View.VISIBLE) {
+                            hideOffline()
+                            if (shouldReloadOnRetry(isCurrentExam(), hasLoadedPage)) {
+                                webView.reload()
+                            } else {
+                                webView.evaluateJavascript("window.dispatchEvent(new Event('online'));", null)
+                            }
+                        }
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        } catch (_: Exception) {
+            // Ignore when connectivity permission/service is unavailable.
+        }
     }
 
     private fun setupListeners() {
@@ -828,9 +914,16 @@ class MainActivity : AppCompatActivity() {
 
         btnRetry.setOnClickListener {
             hideOffline()
-            swipeRefresh.isRefreshing = true
-            webView.reload()
+            if (shouldReloadOnRetry(isCurrentExam(), hasLoadedPage)) {
+                swipeRefresh.isRefreshing = true
+                webView.reload()
+            } else {
+                // Keep SPA state and local IndexedDB queue intact; prompt sync.
+                webView.evaluateJavascript("window.dispatchEvent(new Event('online'));", null)
+            }
         }
+
+        registerNetworkObserver()
     }
 
     private fun setupBackNavigation() {
@@ -906,6 +999,20 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        abandonExamAudioFocus()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            networkCallback?.let { cb ->
+                try {
+                    (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+                        ?.unregisterNetworkCallback(cb)
+                } catch (_: Exception) {}
+            }
+            networkCallback = null
+        }
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

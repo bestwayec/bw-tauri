@@ -91,6 +91,8 @@ export interface ExamRunnerProps {
   proctoring?: boolean;
   /** Every security event (snapshot, blocked camera, focus loss) as it is logged. */
   onSecurityEvent?: (entry: SecurityLogEntry) => void;
+  /** Compact exam-integrity status note rendered inside .exam-shell so it matches contrast themes. */
+  integrityNote?: string | null;
 }
 
 function friendlyError(e: unknown): string {
@@ -231,9 +233,23 @@ export default function ExamRunner(p: ExamRunnerProps) {
   });
 
 
-  const versioned = p.parts.some((part) => part.questions.some((q) => q.guidance));
-  const writableIds = new Set(p.parts.flatMap((part) => part.questions.map((q) => q.id)));
+  const versioned = useMemo(() => p.parts.some((part) => part.questions.some((q) => q.guidance)), [p.parts]);
+  const writableIds = useMemo(
+    () => new Set(p.parts.flatMap((part) => part.questions.map((q) => q.id))),
+    [p.parts],
+  );
   const [partIdx, setPartIdx] = useState(0);
+  const [mobilePane, setMobilePane] = useState<"both" | "passage" | "questions">("both");
+  const mobileScrollRef = useRef<Record<"both" | "passage" | "questions", number>>({ both: 0, passage: 0, questions: 0 });
+  const singleScrollRef = useRef<HTMLDivElement | null>(null);
+  const switchMobilePane = (next: "both" | "passage" | "questions") => {
+    const el = singleScrollRef.current;
+    if (el) mobileScrollRef.current[mobilePane] = el.scrollTop;
+    setMobilePane(next);
+    window.requestAnimationFrame(() => {
+      if (singleScrollRef.current) singleScrollRef.current.scrollTop = mobileScrollRef.current[next] ?? 0;
+    });
+  };
   const [answers, setAnswers] = useState<Record<string, string>>(() => {
     // Merge the persisted offline queue: only ids that were still unsaved
     // (dirty) overlay the server snapshot — saved answers are authoritative.
@@ -712,6 +728,15 @@ export default function ExamRunner(p: ExamRunnerProps) {
         }}
       />
 
+      {p.integrityNote && (
+        <p
+          role="status"
+          className="exam-integrity-note shrink-0 border-b border-[var(--ex-line)] bg-[var(--ex-pane-2)] px-4 py-1 text-[11px] text-[var(--ex-muted)]"
+        >
+          {p.integrityNote}
+        </p>
+      )}
+
       {timeUp && (
         <p className="exam-timeup" role="alert">
           Time is up — submitting now. Your saved answers are safe.
@@ -769,7 +794,7 @@ export default function ExamRunner(p: ExamRunnerProps) {
                     <BlobImage
                       src={part.imageUrl}
                       alt="Map / Diagram"
-                      className="exam-figure max-h-[75vh] w-auto object-contain rounded-xl border border-white/10"
+                      className="exam-figure max-h-[75vh] w-auto object-contain rounded-xl border border-[var(--ex-line)]"
                     />
                     {part.instructions && (
                       <p className="exam-group-instr mt-3" style={{ fontSize }}>
@@ -822,6 +847,8 @@ export default function ExamRunner(p: ExamRunnerProps) {
                 <PartQuestions
                   part={part}
                   attemptId={p.attemptId}
+                  annotationScope={p.storageKey}
+                  strictTimed={p.timed}
                   gapped={gapped}
                   cardQuestions={cardQuestions}
                   answers={answers}
@@ -838,8 +865,38 @@ export default function ExamRunner(p: ExamRunnerProps) {
             </div>
           </div>
         ) : (
-          <div className="exam-single">
+          <div className="exam-single" ref={singleScrollRef}>
             {layout === "stacked" && part.passageText && (
+              <div
+                className="sticky top-0 z-10 mb-2 flex items-center gap-1 rounded-lg border border-[var(--ex-line)] bg-[var(--ex-pane)] p-1 shadow-sm"
+                role="tablist"
+                aria-label="Reading view mode"
+              >
+                {(
+                  [
+                    { id: "both", label: "Passage + Questions" },
+                    { id: "passage", label: "Passage only" },
+                    { id: "questions", label: "Questions only" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={mobilePane === tab.id}
+                    onClick={() => switchMobilePane(tab.id)}
+                    className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                      mobilePane === tab.id
+                        ? "bg-emerald-600 text-white"
+                        : "text-[var(--ex-ink)] hover:bg-[var(--ex-pane-2)]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {layout === "stacked" && part.passageText && mobilePane !== "questions" && (
               <section className="exam-stack-passage" aria-label="Passage">
                 <div className="exam-pane-head">
                   <span>{part.title ?? part.label}</span>
@@ -865,21 +922,25 @@ export default function ExamRunner(p: ExamRunnerProps) {
                 </div>
               </section>
             )}
-            <PartQuestions
-              part={part}
-              attemptId={p.attemptId}
-              gapped={gapped}
-              cardQuestions={cardQuestions}
-              answers={answers}
-              flags={flags}
-              uploadNotes={uploadNotes}
-              fontSize={fontSize}
-              hideAudio={Boolean(part?.audioUrl)}
-              isMapMatching={false}
-              onAnswer={setAnswer}
-              onToggleFlag={toggleFlagById}
-              onSpeakBlob={p.onSpeakBlob}
-            />
+            {!(layout === "stacked" && part.passageText && mobilePane === "passage") && (
+              <PartQuestions
+                part={part}
+                attemptId={p.attemptId}
+                annotationScope={p.storageKey}
+                strictTimed={p.timed}
+                gapped={gapped}
+                cardQuestions={cardQuestions}
+                answers={answers}
+                flags={flags}
+                uploadNotes={uploadNotes}
+                fontSize={fontSize}
+                hideAudio={Boolean(part?.audioUrl)}
+                isMapMatching={false}
+                onAnswer={setAnswer}
+                onToggleFlag={toggleFlagById}
+                onSpeakBlob={p.onSpeakBlob}
+              />
+            )}
           </div>
         )}
         </ErrorBoundary>
@@ -948,10 +1009,11 @@ export default function ExamRunner(p: ExamRunnerProps) {
           <div className="exam-help-card" onClick={(e) => e.stopPropagation()}>
             <h2>How this exam works</h2>
             <ul>
-              <li>Use the number buttons below to jump between questions.</li>
-              <li>Flag questions to review them before submitting.</li>
-              <li>Answers save automatically — watch the Saved indicator.</li>
-              <li>Listening audio in timed sections plays once only.</li>
+              <li>Use the number buttons below to jump between questions, and flag items to review before submitting.</li>
+              <li>Select text in passages or question stems to highlight (<strong>Alt+H/B/G/P</strong>), underline (<strong>Alt+U</strong>), strike through (<strong>Alt+S</strong>), add a note (<strong>Alt+N</strong>), or clear (<strong>Alt+C</strong>).</li>
+              <li>Use <strong>Ctrl+Z / Ctrl+Y</strong> to undo/redo annotations and <strong>Esc</strong> to dismiss the toolbar.</li>
+              <li>Answers and annotations save locally first and sync automatically — watch the Saved indicator.</li>
+              <li>Listening audio in timed sections plays strictly once. Use Test sound before starting.</li>
             </ul>
             <button type="button" onClick={() => setHelpOpen(false)} className="exam-btn-primary">
               Close
@@ -1005,6 +1067,8 @@ export default function ExamRunner(p: ExamRunnerProps) {
 export function PartQuestions(props: {
   part: UIPart;
   attemptId?: string;
+  annotationScope?: string;
+  strictTimed?: boolean;
   gapped: boolean;
   cardQuestions: UIPart["questions"];
   answers: Record<string, string>;
@@ -1070,6 +1134,8 @@ export function PartQuestions(props: {
       <QuestionGroup
         part={part}
         attemptId={props.attemptId}
+        annotationScope={props.annotationScope}
+        strictTimed={props.strictTimed}
         only={props.gapped ? props.cardQuestions : undefined}
         answers={props.answers}
         flags={props.flags}

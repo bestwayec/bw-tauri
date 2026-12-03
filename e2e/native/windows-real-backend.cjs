@@ -132,6 +132,42 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
     const attempt = db(`select id from "MockAttempt" where "studentId"=${q(studentId)} and status='in_progress' order by "startedAt" desc limit 1`).flat()[0];
     const saved = db(`select response from "MockAnswer" where "attemptId"=${q(attempt)} and response like ${q(`Native ${stamp}%`)}`).flat()[0];
     check('native autosave reaches PostgreSQL', saved?.trimEnd() === first.trimEnd(), { attempt });
+
+    // Annotation Engine 2.0 check in native Windows WebView2: select exact range in passage,
+    // apply Yellow highlight, verify only 1 <mark> is created (no whole-passage phrase duplication).
+    const annotatedWord = await page.evaluate(() => {
+      const root = document.querySelector('[data-annotatable-root="true"]');
+      if (!root) return null;
+      const leaf = Array.from(root.querySelectorAll('[data-anno-off]')).find((el) => (el.textContent || '').trim().length >= 8);
+      if (!leaf || !leaf.firstChild) return null;
+      const text = leaf.textContent || '';
+      const match = /\b[A-Za-z]{4,}\b/.exec(text);
+      if (!match) return null;
+      const range = document.createRange();
+      range.setStart(leaf.firstChild, match.index);
+      range.setEnd(leaf.firstChild, match.index + match[0].length);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      root.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      return match[0];
+    });
+    let nativeHighlightApplied = false;
+    if (annotatedWord) {
+      const yellowBtn = page.getByRole('button', { name: 'Highlight Yellow' }).first();
+      if (await yellowBtn.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
+        await yellowBtn.click();
+        await sleep(300);
+        const markTexts = await page.locator('[data-annotatable-root="true"] mark.exam-mark-yellow').allTextContents();
+        nativeHighlightApplied = markTexts.length === 1 && markTexts[0] === annotatedWord;
+        check('native WebView2 exact-range highlight marks only the selected span', nativeHighlightApplied, {
+          annotatedWord,
+          markCount: markTexts.length,
+        });
+      } else {
+        check('native WebView2 annotation toolbar opens on selection', false, { annotatedWord });
+      }
+    }
     await shot(page, '03-saved');
 
     // Network failure, then a hard crash of the app while answers are unsynchronized.
@@ -161,6 +197,12 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.p
       await editor.waitFor();
       const restored = await editor.inputValue();
       check('the offline text is restored from local storage', restored.trimEnd() === (first + second).trimEnd(), { len: restored.length });
+      if (nativeHighlightApplied && annotatedWord) {
+        const restoredMarks = await page.locator('[data-annotatable-root="true"] mark.exam-mark-yellow').allTextContents();
+        check('native WebView2 exact-range highlight survives hard crash and restart', restoredMarks.length === 1 && restoredMarks[0] === annotatedWord, {
+          restoredMarks,
+        });
+      }
       await page.getByText('Saved', { exact: true }).first().waitFor({ timeout: 40_000 }).catch(() => undefined);
       await sleep(1500);
       const final = db(`select response from "MockAnswer" where "attemptId"=${q(attempt)} and response like ${q(`Native ${stamp}%`)}`).flat()[0];

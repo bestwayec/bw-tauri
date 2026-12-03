@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import BottomNav from "./BottomNav";
 import TopBar from "./TopBar";
 import { seekAudioToPartStart } from "./ListeningEngine";
-import { splitMarks } from "./PassagePane";
+import { applyMark, buildSegments, emptyDoc } from "@/lib/annotations";
 import {
   contrastThemePalette,
   dtmQuestionColorClass,
@@ -77,8 +77,11 @@ describe("CDI Simulator Mode — 3 Contrast Themes & Margin Notes", () => {
   });
 
   it("splits passage text cleanly on highlight and underline spans", () => {
-    const segments = splitMarks("BestWay CDI simulator supports highlighting.", ["CDI simulator"], ["highlighting"]);
-    expect(segments.some((s) => s.mark && s.text === "CDI simulator")).toBe(true);
+    const text = "BestWay CDI simulator supports highlighting.";
+    let doc = applyMark(emptyDoc("p", text), text, { start: 8, end: 21 }, "highlight", "yellow");
+    doc = applyMark(doc, text, { start: 31, end: 43 }, "underline");
+    const segments = buildSegments(text, doc.spans);
+    expect(segments.some((s) => s.color === "yellow" && s.text === "CDI simulator")).toBe(true);
     expect(segments.some((s) => s.underline && s.text === "highlighting")).toBe(true);
   });
 });
