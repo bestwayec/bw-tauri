@@ -2270,3 +2270,327 @@ textarea.field {
   text-align: center;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+
+/* ============================================================
+   BestWay Desktop 2.1 — Professional CBT design tokens
+   (extends the four exam contrast themes; see docs/DESKTOP_21_DESIGN_SYSTEM.md)
+   ============================================================ */
+.exam-shell {
+  --ex-line-strong: #a8a8a1;
+  --ex-success: #047857;
+  --ex-success-bg: #ecfdf5;
+  --ex-warn: #92400e;
+  --ex-warn-bg: #fff7ed;
+  --ex-warn-line: #f59e0b;
+  --ex-danger-bg: #fef2f2;
+  --ex-info: #1d4ed8;
+  --ex-focus: #1d4ed8;
+  --ex-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+  --ex-overlay: rgba(15, 23, 42, 0.45);
+  --ex-q-answered: var(--ex-success);
+  --ex-q-flagged: var(--ex-flag);
+  --ex-q-empty: var(--ex-line-strong);
+  --ex-hl-yellow-bg: #fde68a;
+  --ex-hl-yellow-fg: #422006;
+  --ex-hl-blue-bg: #bfdbfe;
+  --ex-hl-blue-fg: #0c2a5b;
+  --ex-hl-green-bg: #bbf7d0;
+  --ex-hl-green-fg: #052e16;
+  --ex-hl-pink-bg: #fbcfe8;
+  --ex-hl-pink-fg: #500724;
+  --ex-underline: #1d4ed8;
+  --ex-strike: #b91c1c;
+  --ex-note: #b45309;
+  --ex-font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --ex-font-prose: "Segoe UI", "Noto Sans", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ex-font-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --ex-leading-prose: 1.7;
+  --ex-radius-sm: 6px;
+  --ex-radius: 10px;
+  --ex-space-1: 4px;
+  --ex-space-2: 8px;
+  --ex-space-3: 12px;
+  --ex-space-4: 16px;
+  --ex-space-6: 24px;
+}
+.exam-shell[data-exam-theme="app"],
+.exam-shell[data-contrast-theme="app"] {
+  --ex-line-strong: #3b4a63;
+  --ex-success: #34d399;
+  --ex-success-bg: rgba(16, 185, 129, 0.12);
+  --ex-warn: #fcd34d;
+  --ex-warn-bg: rgba(245, 158, 11, 0.12);
+  --ex-warn-line: #b45309;
+  --ex-danger-bg: rgba(248, 113, 113, 0.12);
+  --ex-info: #93c5fd;
+  --ex-focus: #60a5fa;
+  --ex-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  --ex-overlay: rgba(2, 6, 23, 0.65);
+  --ex-underline: #60a5fa;
+  --ex-strike: #f87171;
+  --ex-note: #fbbf24;
+}
+.exam-shell[data-exam-theme="dark"],
+.exam-shell[data-contrast-theme="dark"] {
+  --ex-line-strong: #a1a1aa;
+  --ex-success: #4ade80;
+  --ex-success-bg: #052e16;
+  --ex-warn: #fde047;
+  --ex-warn-bg: #1c1917;
+  --ex-warn-line: #fde047;
+  --ex-danger-bg: #1f0a0a;
+  --ex-info: #7dd3fc;
+  --ex-focus: #ffffff;
+  --ex-shadow: 0 0 0 2px #fef08a;
+  --ex-overlay: rgba(0, 0, 0, 0.8);
+  --ex-underline: #7dd3fc;
+  --ex-strike: #fca5a5;
+  --ex-note: #fde047;
+}
+.exam-shell[data-exam-theme="grey"],
+.exam-shell[data-contrast-theme="grey"] {
+  --ex-line-strong: #6b7280;
+  --ex-success: #6ee7b7;
+  --ex-success-bg: rgba(52, 211, 153, 0.14);
+  --ex-warn: #fcd34d;
+  --ex-warn-bg: rgba(251, 191, 36, 0.12);
+  --ex-warn-line: #d97706;
+  --ex-danger-bg: rgba(248, 113, 113, 0.14);
+  --ex-info: #93c5fd;
+  --ex-focus: #93c5fd;
+  --ex-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  --ex-overlay: rgba(17, 24, 39, 0.6);
+  --ex-underline: #93c5fd;
+  --ex-strike: #fca5a5;
+  --ex-note: #fcd34d;
+}
+
+.exam-shell :focus-visible {
+  outline: 2px solid var(--ex-focus);
+  outline-offset: 2px;
+}
+
+/* Reading prose */
+.exam-passage {
+  font-family: var(--ex-font-prose);
+  line-height: var(--ex-leading-prose);
+}
+
+/* ---- Annotation Engine 2.0 ---- */
+.exam-shell .exam-mark,
+.exam-shell .exam-mark-yellow {
+  background: var(--ex-hl-yellow-bg) !important;
+  color: var(--ex-hl-yellow-fg) !important;
+  border-radius: 2px;
+  padding: 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.exam-shell .exam-mark-blue {
+  background: var(--ex-hl-blue-bg) !important;
+  color: var(--ex-hl-blue-fg) !important;
+}
+.exam-shell .exam-mark-green {
+  background: var(--ex-hl-green-bg) !important;
+  color: var(--ex-hl-green-fg) !important;
+}
+.exam-shell .exam-mark-pink {
+  background: var(--ex-hl-pink-bg) !important;
+  color: var(--ex-hl-pink-fg) !important;
+}
+/* Non-colour cue so highlights remain distinguishable for colour-blind candidates. */
+.exam-shell .exam-mark-blue { box-shadow: inset 0 -2px 0 rgba(12, 42, 91, 0.35); }
+.exam-shell .exam-mark-green { box-shadow: inset 0 -2px 0 rgba(5, 46, 22, 0.3); }
+.exam-shell .exam-mark-pink { box-shadow: inset 0 -2px 0 rgba(80, 7, 36, 0.3); }
+.anno-ul {
+  text-decoration-line: underline;
+  text-decoration-color: var(--ex-underline);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.anno-st {
+  text-decoration-line: line-through;
+  text-decoration-color: var(--ex-strike);
+  text-decoration-thickness: 2px;
+}
+.anno-ul.anno-st {
+  text-decoration-line: underline line-through;
+}
+.anno-noted {
+  border-bottom: 2px dotted var(--ex-note);
+}
+.anno-note-badge {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 2px 0 1px;
+  vertical-align: super;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: var(--ex-note);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.anno-note-badge:hover {
+  transform: scale(1.25);
+}
+.anno-host {
+  position: relative;
+}
+.anno-inline-para::before {
+  content: "\A";
+  white-space: pre;
+}
+.anno-toolbar {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  padding: 4px;
+  border: 1px solid var(--ex-line-strong);
+  border-radius: var(--ex-radius);
+  background: var(--ex-pane);
+  color: var(--ex-ink);
+  box-shadow: var(--ex-shadow);
+  font-family: var(--ex-font-ui);
+  font-size: 12px;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.anno-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--ex-radius-sm);
+  font-weight: 600;
+  color: var(--ex-ink);
+}
+.anno-toolbar button:hover:not(:disabled) {
+  background: var(--ex-pane-2);
+}
+.anno-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.anno-swatch > span:first-child {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+.anno-swatch-yellow > span:first-child { background: var(--ex-hl-yellow-bg); }
+.anno-swatch-blue > span:first-child { background: var(--ex-hl-blue-bg); }
+.anno-swatch-green > span:first-child { background: var(--ex-hl-green-bg); }
+.anno-swatch-pink > span:first-child { background: var(--ex-hl-pink-bg); }
+.anno-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--ex-line);
+}
+@media (max-width: 520px) {
+  .anno-swatch-label { display: none; }
+}
+@media (pointer: coarse) {
+  .anno-toolbar button { min-height: 40px; min-width: 40px; justify-content: center; }
+}
+.anno-note-editor {
+  position: sticky;
+  bottom: 8px;
+  z-index: 41;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ex-line-strong);
+  border-radius: var(--ex-radius);
+  background: var(--ex-pane);
+  box-shadow: var(--ex-shadow);
+  font-family: var(--ex-font-ui);
+  font-size: 13px;
+}
+.anno-note-editor textarea {
+  width: 100%;
+  resize: vertical;
+}
+.anno-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.anno-note-quote {
+  margin: 0 0 6px;
+  padding-left: 8px;
+  border-left: 3px solid var(--ex-note);
+  color: var(--ex-muted);
+  font-style: italic;
+  font-size: 12px;
+}
+.anno-drawer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.anno-drawer-actions {
+  display: flex;
+  gap: 6px;
+}
+.anno-note-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.anno-note-card {
+  padding: 8px 10px;
+  border: 1px solid var(--ex-line);
+  border-radius: var(--ex-radius-sm);
+  background: var(--ex-field);
+  font-size: 12px;
+}
+.anno-note-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.anno-note-text {
+  flex: 1;
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+.anno-unanchored {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px dashed var(--ex-warn-line);
+  border-radius: var(--ex-radius-sm);
+  background: var(--ex-warn-bg);
+  color: var(--ex-ink);
+  font-size: 12px;
+}
+.anno-muted {
+  color: var(--ex-muted);
+}
+.anno-sticky-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-shell *,
+  .exam-shell *::before,
+  .exam-shell *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
