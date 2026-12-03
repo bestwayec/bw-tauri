@@ -211,15 +211,15 @@ export default function MockExam({ start, section, studentName, onExit, onBackTo
     return <IntegrityCheck attemptId={attemptId} onReady={setIntegrity} onCancel={onBackToSections} />;
   }
 
+  const integrityNote =
+    `Focus and window changes are logged.${!integrity.skipped ? ' Camera snapshots are enabled at random intervals with your consent.' : ''}` +
+    `${securityEvent?.kind === "webcam_snapshot" ? ` Last check: ${new Date(securityEvent.at).toLocaleTimeString()}.` : ""}` +
+    `${integrity.skipped ? " Camera check skipped for this attempt." : ""}`;
+
   return (
     <>
     {scopedNotice && <p role="status" className="my-2 rounded-lg bg-white/5 p-3 text-xs text-white/60">{scopedNotice}</p>}
     {recoveryError && <p role="alert" className="my-2 rounded-lg bg-amber-400/10 p-3 text-sm">{recoveryError}</p>}
-    <p role="status" className="exam-integrity-note my-2 rounded-lg bg-white/5 p-2 text-[11px] text-white/50">
-      Focus and window changes are logged.{!integrity.skipped ? ' Camera snapshots are enabled at random intervals with your consent.' : ''}
-      {securityEvent?.kind === "webcam_snapshot" ? ` Last check: ${new Date(securityEvent.at).toLocaleTimeString()}.` : ""}
-      {integrity.skipped ? " Camera check skipped for this attempt." : ""}
-    </p>
     {Object.entries(pendingTakes).length > 0 && (
       <section className="card my-2 rounded-xl p-3 border border-amber-500/30 bg-amber-500/10" aria-label="Recordings awaiting upload">
         <p className="text-xs font-semibold text-amber-300">
@@ -248,6 +248,7 @@ export default function MockExam({ start, section, studentName, onExit, onBackTo
       sectionTitle={sectionTitle}
       skill={skill}
       timed={timed}
+      integrityNote={integrityNote}
       simulatorMode={start.simulatorMode ?? (start.exam.type === "multilevel" ? "dtm" : "cdi")}
       serverTime={start.serverTime}
       deadlineIso={deadlineIso}

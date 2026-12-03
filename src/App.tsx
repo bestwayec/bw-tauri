@@ -26,7 +26,7 @@ const StudentResults = lazy(() => import("@/pages/StudentResults"));
 const BootSplash = lazy(() => import("@/components/BootSplash"));
 import Sidebar, { MobileNavigation } from "@/components/Sidebar";
 import TitleBar from "@/components/TitleBar";
-import LoginBackdrop from "@/components/LoginBackdrop";
+const LoginBackdrop = lazy(() => import("@/components/LoginBackdrop"));
 import RunnerSkeleton from "@/components/exam-ui/RunnerSkeleton";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { hasWebGL } from "@/lib/webgl";
@@ -443,7 +443,9 @@ export default function App() {
         <div className="flex flex-col h-screen overflow-hidden bg-bg text-white">
           <TitleBar examActive={false} />
           <div className="relative flex-1 overflow-y-auto">
-            <LoginBackdrop webgl={webgl} reduceMotion={reduceMotion} />
+            <Suspense fallback={null}>
+              <LoginBackdrop webgl={webgl} reduceMotion={reduceMotion} />
+            </Suspense>
           <main className="relative flex min-h-full items-center justify-center p-6">
             <div className="w-full max-w-md">
               <Suspense fallback={<div role="status" className="workspace-panel p-5 text-sm text-fg-muted">Yuklanmoqda / Loading…</div>}>

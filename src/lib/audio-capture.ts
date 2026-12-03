@@ -53,6 +53,39 @@ export function audioCaptureFailure(error: unknown): string {
   }
 }
 
+let preferredMicDeviceId: string | null = null;
+
+export function setPreferredMicrophone(deviceId: string | null): void {
+  preferredMicDeviceId = deviceId && deviceId.trim() ? deviceId.trim() : null;
+}
+
+export function getPreferredMicrophone(): string | null {
+  return preferredMicDeviceId;
+}
+
+export interface AudioInputDevice {
+  deviceId: string;
+  label: string;
+}
+
+/** Enumerate available microphone inputs (safe no-op when unsupported). */
+export async function listAudioInputs(): Promise<AudioInputDevice[]> {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.enumerateDevices !== "function") {
+      return [];
+    }
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+      .filter((d) => d.kind === "audioinput")
+      .map((d, i) => ({
+        deviceId: d.deviceId,
+        label: d.label || (d.deviceId === "default" ? "System default microphone" : `Microphone ${i + 1}`),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Open the microphone with echo cancellation, noise suppression and auto gain.
  * If advanced audio processing constraints fail with OverconstrainedError,
@@ -61,12 +94,22 @@ export function audioCaptureFailure(error: unknown): string {
  * Rejects with an `Error` carrying the friendly text and the original
  * DOMException `name` (existing call sites still branch on the name).
  */
-export async function openMicrophone(): Promise<MediaStream> {
+export async function openMicrophone(deviceId?: string | null): Promise<MediaStream> {
   if (!audioCaptureSupported()) {
     throw new Error("Microphone recording is unavailable on this device.");
   }
+  const chosen = deviceId !== undefined ? deviceId : preferredMicDeviceId;
+  const constraints: MediaStreamConstraints = chosen
+    ? {
+        audio: {
+          ...(AUDIO_CAPTURE_CONSTRAINTS.audio as MediaTrackConstraints),
+          deviceId: { ideal: chosen },
+        },
+        video: false,
+      }
+    : AUDIO_CAPTURE_CONSTRAINTS;
   try {
-    return await navigator.mediaDevices.getUserMedia(AUDIO_CAPTURE_CONSTRAINTS);
+    return await navigator.mediaDevices.getUserMedia(constraints);
   } catch (error) {
     const name =
       typeof error === "object" && error !== null ? (error as { name?: unknown }).name : undefined;
