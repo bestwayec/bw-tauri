@@ -43,6 +43,10 @@ export interface UseLockdownResult {
   cheatCount: number;
   /** Re-request fullscreen and native lockdown (useful after user presses Esc or resumes app). No-op when unlocked. */
   relock: () => void;
+  /** Non-null when the native `set_locked({ locked: true })` call failed inside the Tauri runtime (e.g. multi-monitor veto). */
+  lockError: string | null;
+  /** True when running under Tauri but the native lockdown could not be established — exam start should be blocked. */
+  nativeLockFailed: boolean;
 }
 
 /** Map a `LockdownCheatEvent` to the backend `CheatKind` telemetry category. */
@@ -140,20 +144,34 @@ function tryUnlockOrientation(): void {
   }
 }
 
+export interface TauriInvokeResult {
+  /** The command executed successfully on the native side. */
+  ok: boolean;
+  /** False when running outside the Tauri runtime (plain browser / Vite dev). */
+  available: boolean;
+  /** Serialized error message when `ok === false && available === true`. */
+  error?: string;
+}
+
 export async function tryTauriInvoke(
   cmd: string,
   args?: Record<string, unknown>,
-): Promise<boolean> {
+): Promise<TauriInvokeResult> {
   try {
     const mod = await import("@tauri-apps/api/core").catch(() => null);
     const invoke = (mod as { invoke?: unknown } | null)?.invoke;
-    if (typeof invoke !== "function") return false;
+    if (typeof invoke !== "function") {
+      return { ok: false, available: false };
+    }
     await (
       invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>
     )(cmd, args);
-    return true;
-  } catch {
-    return false;
+    return { ok: true, available: true };
+  } catch (e) {
+    // Surface the native failure instead of swallowing it: lockdown errors
+    // (multi-monitor veto, keyboard hook refusal, …) must reach the UI.
+    const error = e instanceof Error ? e.message : String(e);
+    return { ok: false, available: true, error };
   }
 }
 
@@ -215,12 +233,34 @@ export function useLockdown(options: UseLockdownOptions): UseLockdownResult {
   const effectiveLocked = isPrivileged ? false : locked;
 
   const [cheatCount, setCheatCount] = useState(0);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [nativeLockFailed, setNativeLockFailed] = useState(false);
   const onCheatRef = useRef(onCheat);
   const lastBlurAtRef = useRef(0);
 
+  /** Invoke a native command and mirror `set_locked` failures into state. */
+  const invokeNative = useCallback(
+    async (cmd: string, args?: Record<string, unknown>): Promise<boolean> => {
+      const res = await tryTauriInvoke(cmd, args);
+      if (cmd === "set_locked" && args?.locked === true) {
+        if (res.available && !res.ok) {
+          setLockError(res.error ?? "Native lockdown failed");
+          setNativeLockFailed(true);
+        } else if (res.ok) {
+          setLockError(null);
+          setNativeLockFailed(false);
+        }
+        // !available (plain browser / Vite dev) is not a native failure:
+        // web-level lockdown fallbacks still apply there.
+      }
+      return res.ok;
+    },
+    [],
+  );
+
   useEffect(() => {
     if (isPrivileged) {
-      void tryTauriInvoke("set_locked", { locked: false });
+      void invokeNative("set_locked", { locked: false });
       tryExitFullscreen();
     }
   }, [isPrivileged]);
@@ -240,15 +280,15 @@ export function useLockdown(options: UseLockdownOptions): UseLockdownResult {
 
   const relock = useCallback(() => {
     if (!effectiveLocked) return;
-    void tryTauriInvoke("set_locked", { locked: true });
+    void invokeNative("set_locked", { locked: true });
     if (requestFullscreen) tryRequestFullscreen();
     if (lockOrientation) tryLockOrientation(lockOrientation);
-  }, [effectiveLocked, requestFullscreen, lockOrientation]);
+  }, [effectiveLocked, requestFullscreen, lockOrientation, invokeNative]);
 
   useEffect(() => {
     if (!effectiveLocked) return; // <-- no-op when unlocked
 
-    void tryTauriInvoke("set_locked", { locked: true });
+    void invokeNative("set_locked", { locked: true });
     if (requestFullscreen) tryRequestFullscreen();
     if (lockOrientation) tryLockOrientation(lockOrientation);
     if (clearClipboard) tryClearClipboard();
@@ -378,11 +418,11 @@ export function useLockdown(options: UseLockdownOptions): UseLockdownResult {
       window.removeEventListener("blur", onBlur);
       if (lockOrientation) tryUnlockOrientation();
       if (requestFullscreen) tryExitFullscreen();
-      void tryTauriInvoke("set_locked", { locked: false });
+      void invokeNative("set_locked", { locked: false });
     };
-  }, [locked, requestFullscreen, clearClipboard, lockOrientation, report]);
+  }, [effectiveLocked, requestFullscreen, clearClipboard, lockOrientation, report, invokeNative]);
 
-  return { cheatCount, relock };
+  return { cheatCount, relock, lockError, nativeLockFailed };
 }
 
 export default useLockdown;
