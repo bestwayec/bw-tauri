@@ -21,9 +21,10 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://**" },
-        { "url": "http://localhost:**" },
-        { "url": "http://127.0.0.1:**" }
+        { "url": "https://bestwayec.uz/*" },
+        { "url": "https://*.bestwayec.uz/*" },
+        { "url": "http://localhost:1420/*" },
+        { "url": "http://127.0.0.1:1420/*" }
       ]
     },
     "deep-link:default",
