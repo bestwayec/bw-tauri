@@ -53,13 +53,42 @@ function storeKey(namespace: string, key: string): string {
   return `${PREFIX}${namespace}.${key}`;
 }
 
+// Cache and reuse a single IndexedDB connection instead of opening (and
+// closing) one per operation — on low-RAM devices the repeated open/close
+// churn is measurable during keystroke-rate answer mirroring. The cached
+// promise is reset whenever the connection errors or dies, so the next call
+// transparently reopens it.
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function database(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+      request.onsuccess = () => {
+        const db = request.result;
+        // If the browser closes us out (version change / low memory), drop
+        // the cache so future calls reopen instead of failing forever.
+        db.onclose = () => { if (dbPromise) dbPromise = null; };
+        resolve(db);
+      };
+      request.onerror = () => reject(request.error);
+    }).catch((error) => {
+      dbPromise = null;
+      throw error;
+    });
+  }
+  return dbPromise;
+}
+
+/** Discard the cached connection (after an error) so it gets reopened. */
+function invalidateDatabase(db: IDBDatabase): void {
+  void dbPromise?.then((cached) => {
+    if (cached === db) {
+      try { cached.close(); } catch { /* already closed */ }
+      if (dbPromise) dbPromise = null;
+    }
+  }).catch(() => { dbPromise = null; });
 }
 
 async function idbRun<T>(
@@ -68,20 +97,31 @@ async function idbRun<T>(
 ): Promise<T> {
   const db = await database();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      invalidateDatabase(db);
+      reject(error);
+    };
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(STORE, mode);
+    } catch (error) {
+      // Connection closed underneath us (e.g. version change): reopen next time.
+      invalidateDatabase(db);
+      reject(error);
+      return;
+    }
     const request = run(tx.objectStore(STORE));
     tx.oncomplete = () => {
-      db.close();
+      // NB: no db.close() — the connection stays cached for reuse.
+      if (settled) return;
+      settled = true;
       resolve(request.result);
     };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
-    tx.onabort = () => {
-      db.close();
-      reject(tx.error);
-    };
+    tx.onerror = () => fail(tx.error);
+    tx.onabort = () => fail(tx.error);
   });
 }
 
@@ -189,9 +229,25 @@ export async function offlineDeleteIfValue(namespace: string, key: string, expec
   const storageKey = storeKey(namespace, key);
   try {
     if (offlineStoreBackend() === 'indexeddb') {
+      // Compare-and-delete in one readwrite transaction on the shared cached
+      // connection; resolves true only when the stored value matched exactly.
       const db = await database();
       return await new Promise<boolean>((resolve, reject) => {
-        const tx = db.transaction(STORE, 'readwrite');
+        let settled = false;
+        const fail = (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          invalidateDatabase(db);
+          reject(error);
+        };
+        let tx: IDBTransaction;
+        try {
+          tx = db.transaction(STORE, 'readwrite');
+        } catch (error) {
+          invalidateDatabase(db);
+          reject(error);
+          return;
+        }
         let removed = false;
         const store = tx.objectStore(STORE);
         const read = store.get(storageKey);
@@ -201,8 +257,9 @@ export async function offlineDeleteIfValue(namespace: string, key: string, expec
             removed = true;
           }
         };
-        tx.oncomplete = () => { db.close(); resolve(removed); };
-        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+        tx.oncomplete = () => { if (!settled) { settled = true; resolve(removed); } };
+        tx.onerror = () => fail(tx.error);
+        tx.onabort = () => fail(tx.error);
       });
     }
     const store = localStore();
