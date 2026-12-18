@@ -232,10 +232,7 @@ pub fn run() {
             .map(|dir| dir.join("offline_videos"));
         match root {
             Ok(root) => video_stream::handle_bway_protocol(&request, &root),
-            Err(_) => tauri::http::Response::builder()
-                .status(403)
-                .body(Vec::new())
-                .unwrap(),
+            Err(_) => video_stream::safe_response(403, &[], Vec::new()),
         }
     });
 
