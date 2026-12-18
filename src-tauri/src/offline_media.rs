@@ -16,6 +16,17 @@ pub fn video_filename(input: &str) -> Result<String, String> {
     Ok(format!("{name}.bway"))
 }
 
+/// Only these container/segment extensions may ever be served through the
+/// `bway://` protocol. Anything else (executables, dotfiles, archives) is
+/// rejected even if it physically lives inside the offline video directory.
+const ALLOWED_EXTENSIONS: &[&str] =
+    &[".bway", ".mp4", ".webm", ".m3u8", ".ts", ".mp3"];
+
+pub fn has_allowed_extension(path: &Path) -> bool {
+    let name = path.to_string_lossy().to_lowercase();
+    ALLOWED_EXTENSIONS.iter().any(|ext| name.ends_with(ext))
+}
+
 pub fn media_path(root: &Path, encoded: &str) -> Result<PathBuf, String> {
     // URI paths are not form bodies: '+' and '&' are literal filename bytes.
     let mut bytes = Vec::new();
@@ -44,6 +55,9 @@ pub fn media_path(root: &Path, encoded: &str) -> Result<PathBuf, String> {
         .map_err(|_| "Media file unavailable")?;
     if !candidate.starts_with(&root) || !candidate.is_file() {
         return Err("Media path outside offline video directory".into());
+    }
+    if !has_allowed_extension(&candidate) {
+        return Err("Media extension not allowed".into());
     }
     Ok(candidate)
 }
@@ -101,8 +115,12 @@ mod tests {
     }
     #[test]
     fn restricts_protocol_to_its_directory_and_preserves_literal_path_bytes() {
-        let dir = std::env::temp_dir().join(format!("bw-media-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "bw-media-test-{}-ext",
+            std::process::id()
+        ));
         std::fs::create_dir_all(dir.join("videos")).unwrap();
+        // Non-allowlisted extension inside the root must be rejected.
         std::fs::write(dir.join("private.json"), b"synthetic secret").unwrap();
         let video = dir.join("videos/a+b&c.bway");
         std::fs::write(&video, b"video").unwrap();
@@ -130,6 +148,44 @@ mod tests {
             )
             .is_err());
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn extension_allowlist_is_case_insensitive_and_rejects_others() {
+        let dir = std::env::temp_dir().join(format!(
+            "bw-media-ext-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "a.bway",
+            "b.mp4",
+            "c.WEBM",
+            "d.m3u8",
+            "e.ts",
+            "f.MP3",
+            "g.exe",
+            "h.json",
+            "i.bat",
+            "noext",
+        ] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        for allowed in ["a.bway", "b.mp4", "c.WEBM", "d.m3u8", "e.ts", "f.MP3"] {
+            assert!(
+                media_path(&dir, dir.join(allowed).to_str().unwrap()).is_ok(),
+                "{allowed} should be allowed"
+            );
+        }
+        for denied in ["g.exe", "h.json", "i.bat", "noext"] {
+            assert!(
+                media_path(&dir, dir.join(denied).to_str().unwrap()).is_err(),
+                "{denied} should be rejected"
+            );
+        }
+        // Direct helper check (case-insensitive matching)
+        assert!(has_allowed_extension(Path::new("clip.BWAY")));
+        assert!(!has_allowed_extension(Path::new("payload.dll")));
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]

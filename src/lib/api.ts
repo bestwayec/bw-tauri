@@ -261,6 +261,31 @@ export function del<T>(path: string, query?: QueryParams, init?: RequestOptions)
   return request<T>(path, { ...init, query, method: "DELETE" });
 }
 
+// ---------------------------------------------------------------------------
+// Idempotent submissions (offline sync retries)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST with an `Idempotency-Key` header. Backends that enforce it deduplicate
+ * retried flushes/submissions of the same batch; backends that do not yet
+ * enforce it simply ignore the extra header — fully backward-compatible.
+ */
+export function postIdempotent<T>(
+  path: string,
+  body?: unknown,
+  idempotencyKey?: string | null,
+  init?: RequestOptions,
+): Promise<T> {
+  const headers = new Headers(init?.headers ?? {});
+  if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
+  return request<T>(path, { ...init, method: "POST", body, headers });
+}
+
+/** Build the `Idempotency-Key` for one offline answer batch of an attempt. */
+export function idempotencyKeyFor(attemptId: string, syncBatchId: string): string {
+  return `${attemptId}:${syncBatchId}`;
+}
+
 export async function downloadBlob(
   path: string,
   query?: QueryParams,

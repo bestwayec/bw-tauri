@@ -28,7 +28,20 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' 'sha256-/GSWPfMtfMVOfvyy8NWW+BpQMbn1cKkbWnf0eeLF1AQ='; img-src 'self' data: blob: asset: http://asset.localhost https: http://localhost:* https://localhost:*; media-src 'self' blob: data: asset: http://asset.localhost https://* http://localhost:* https://localhost:*; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://* http://localhost:* https://localhost:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      "dangerousDisableAssetCspModification": false,
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline' 'sha256-/GSWPfMtfMVOfvyy8NWW+BpQMbn1cKkbWnf0eeLF1AQ='",
+        "img-src": "'self' data: blob: asset: http://asset.localhost https://api.bestwayec.uz",
+        "media-src": "'self' bway: blob: data: asset: http://asset.localhost https://api.bestwayec.uz",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost bway: blob: https://api.bestwayec.uz",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "frame-ancestors": "'none'"
+      },
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost http://localhost:* https:; media-src 'self' bway: blob: data: asset: http://asset.localhost http://localhost:* https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost bway: blob: ws://localhost:1420 http://localhost:1420 http://localhost:* https://api.bestwayec.uz https:; object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {

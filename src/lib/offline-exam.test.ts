@@ -119,7 +119,10 @@ describe('offline exam cache', () => {
     ]);
     const send = vi.fn(async () => undefined);
     await offline.flushOfflineSyncQueue('matt-1', send);
-    expect(send).toHaveBeenCalledWith([{ questionId: 'q-1', response: 'Final draft' }]);
+    expect(send).toHaveBeenCalledWith(
+      [{ questionId: 'q-1', response: 'Final draft' }],
+      expect.any(String), // stable syncBatchId used as the Idempotency-Key
+    );
     expect(await offline.pendingAnswerCount('matt-1')).toBe(0);
   });
 

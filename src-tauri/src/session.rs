@@ -211,7 +211,10 @@ fn save_to_disk_for(
     service: &str,
     account: &str,
 ) -> Result<(), String> {
-    let raw = serde_json::to_string(data).unwrap_or_default();
+    // Propagate serialization failures instead of silently writing an empty
+    // payload to the keyring (which would wipe the session on next load).
+    let raw = serde_json::to_string(data)
+        .map_err(|e| format!("SESSION_SERIALIZE_FAILED: {e}"))?;
     match keyring::Entry::new(service, account).and_then(|e| e.set_password(&raw)) {
         Ok(()) => {
             // Keyring won: drop any stale file copy so only one store holds tokens.

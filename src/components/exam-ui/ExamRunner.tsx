@@ -161,10 +161,14 @@ export default function ExamRunner(p: ExamRunnerProps) {
     },
     [p.attemptId, p.onCheat, cheatScope],
   );
-  useLockdown({
+  const lockdownState = useLockdown({
     locked: p.lockdown ?? true,
     onCheat: handleCheat,
   });
+  // Native kiosk lockdown failed under Tauri (e.g. multi-monitor detected or
+  // the keyboard hook was refused): surface it and refuse to run the exam —
+  // a silently-unlocked "locked" session is worse than a blocked one.
+  const nativeLockBlocked = (p.lockdown ?? true) && lockdownState.nativeLockFailed;
   // Background integrity snapshots: one frame every 10-15 minutes, logged
   // locally and forwarded to the invigilator. Silent by design — a blocked or
   // missing camera must never interrupt the attempt.
@@ -478,6 +482,9 @@ export default function ExamRunner(p: ExamRunnerProps) {
   const doSubmit = useCallback(
     async (auto: boolean) => {
       if (submittingRef.current || submittedRef.current) return;
+      // Auto-submit must never bypass a failed native lockdown; the student
+      // stays on the page with the banner until the environment is fixed.
+      if (auto && nativeLockBlocked) return;
       submittingRef.current = true;
       setSubmitting(true);
       setError(null);
@@ -502,7 +509,7 @@ export default function ExamRunner(p: ExamRunnerProps) {
         else setError("Session expired — sign in again to finish submitting. Your answers are queued.");
       }
     },
-    [flush, p, versioned],
+    [flush, p, versioned, nativeLockBlocked],
   );
 
   useEffect(() => {
@@ -512,8 +519,16 @@ export default function ExamRunner(p: ExamRunnerProps) {
   /** Manual submit opens the confirmation summary; the timer submits directly. */
   const requestSubmit = useCallback(() => {
     if (submittingRef.current || submittedRef.current) return;
+    if (nativeLockBlocked) {
+      setError(
+        lockdownState.lockError
+          ? `Security lockdown failed: ${lockdownState.lockError}. The exam cannot be submitted while the kiosk guard is inactive.`
+          : "Security lockdown failed. The exam cannot be submitted while the kiosk guard is inactive.",
+      );
+      return;
+    }
     setConfirmOpen(true);
-  }, []);
+  }, [nativeLockBlocked, lockdownState.lockError]);
 
   useEffect(() => {
     if (p.deadlineIso == null) return;
@@ -804,6 +819,14 @@ export default function ExamRunner(p: ExamRunnerProps) {
         )}
         </ErrorBoundary>
       </main>
+
+      {nativeLockBlocked && (
+        <p role="alert" className="exam-error" data-testid="lockdown-failed-banner">
+          {`Kiosk security lockdown failed${
+            lockdownState.lockError ? `: ${lockdownState.lockError}` : ""
+          }. Close other monitors/apps and re-lock, or contact your invigilator. The exam remains blocked.`}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="exam-error">
