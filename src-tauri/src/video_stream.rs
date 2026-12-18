@@ -27,9 +27,25 @@ pub(crate) fn safe_response(
     })
 }
 
-/// Temporary CORS value used until the origin-allowlist hardening lands.
-fn cors_origin_for(_request: &Request<Vec<u8>>) -> &'static str {
-    "*"
+/// Trusted WebView origins allowed to read the custom `bway://` protocol.
+/// Anything else (remote pages, injected frames) gets the default tauri
+/// origin only — never `*`, never an attacker-controlled echo.
+const TRUSTED_ORIGINS: &[&str] = &[
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "tauri://localhost",
+];
+
+/// Resolve the request's `Origin` against the trusted allowlist. Returns the
+/// origin to echo back in `Access-Control-Allow-Origin`; unknown or missing
+/// origins fall back to the primary tauri origin.
+pub(crate) fn cors_origin_for(request: &Request<Vec<u8>>) -> &'static str {
+    request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|origin| TRUSTED_ORIGINS.contains(origin))
+        .unwrap_or(TRUSTED_ORIGINS[0])
 }
 
 pub fn handle_bway_protocol(request: &Request<Vec<u8>>, root: &Path) -> Response<Vec<u8>> {
@@ -224,9 +240,24 @@ fn handle_bway_protocol_with_key(
     // Small non-range requests return the complete file.
     if let Some((bway_hdr, key)) = &bway_context {
         let read_len = CHUNK_SIZE.min(total_size) as usize;
-        let decrypted =
-            encryption::read_and_decrypt_range(&mut file, bway_hdr, key, 0, read_len)
-                .unwrap_or_default();
+        // Fail closed: never serve an empty/zeroed buffer when decryption of a
+        // .bway container fails — surface an explicit 502 instead.
+        let decrypted = match encryption::read_and_decrypt_range(
+            &mut file,
+            bway_hdr,
+            key,
+            0,
+            read_len,
+        ) {
+            Ok(buf) => buf,
+            Err(_) => {
+                return safe_response(
+                    502,
+                    &[(header::ACCESS_CONTROL_ALLOW_ORIGIN.as_str(), cors)],
+                    b"Decryption failed".to_vec(),
+                );
+            }
+        };
 
         return safe_response(
             200,
@@ -341,4 +372,74 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     }
 
+    #[test]
+    fn cors_echoes_only_trusted_origins() {
+        let temp_dir = std::env::temp_dir();
+        let missing = temp_dir.join("definitely-missing-media-file.mp4");
+        let uri = format!(
+            "bway://localhost/{}",
+            missing.to_string_lossy().replace('\\', "/")
+        );
+
+        // Hostile origin: must NOT be echoed; falls back to the default.
+        let req = Request::builder()
+            .uri(&uri)
+            .header("Origin", "https://evil.example.com")
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_bway_protocol_with_key(&req, &temp_dir, || Ok([0u8; 32]));
+        let acao = resp
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .map(|v| v.to_str().unwrap_or("").to_string())
+            .unwrap_or_default();
+        assert_ne!(acao, "*");
+        assert_ne!(acao, "https://evil.example.com");
+        assert_eq!(acao, "http://tauri.localhost");
+
+        // Trusted origin: echoed verbatim.
+        let req = Request::builder()
+            .uri(&uri)
+            .header("Origin", "tauri://localhost")
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_bway_protocol_with_key(&req, &temp_dir, || Ok([0u8; 32]));
+        assert_eq!(
+            resp.headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "tauri://localhost"
+        );
+    }
+
+    #[test]
+    fn cors_origin_helper_validates_allowlist_directly() {
+        for trusted in [
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+            "tauri://localhost",
+        ] {
+            let req = Request::builder()
+                .uri("bway://localhost/x.mp4")
+                .header("Origin", trusted)
+                .body(Vec::new())
+                .unwrap();
+            assert_eq!(cors_origin_for(&req), trusted);
+        }
+        for hostile in ["https://evil.example.com", "null", "http://tauri.localhost.evil"] {
+            let req = Request::builder()
+                .uri("bway://localhost/x.mp4")
+                .header("Origin", hostile)
+                .body(Vec::new())
+                .unwrap();
+            assert_eq!(cors_origin_for(&req), "http://tauri.localhost");
+        }
+        let req = Request::builder()
+            .uri("bway://localhost/x.mp4")
+            .body(Vec::new())
+            .unwrap();
+        assert_eq!(cors_origin_for(&req), "http://tauri.localhost");
+    }
 }
