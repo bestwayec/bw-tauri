@@ -261,7 +261,9 @@ export async function readCachedTimerSeconds(attemptId: string): Promise<number 
  */
 export async function flushOfflineSyncQueue(
   attemptId: string,
-  sendBulk: (answers: Array<{ questionId: string; response: string }>, batchId: string) => Promise<void>,
+  // `batchId` is undefined for callers that predate idempotency keys; the
+  // stable syncBatchId is still consumed internally for the resolve step.
+  sendBulk: (answers: Array<{ questionId: string; response: string }>, batchId?: string) => Promise<void>,
 ): Promise<number> {
   const pending = await readPendingAnswers(attemptId);
   if (pending.length === 0) return 0;
@@ -269,6 +271,10 @@ export async function flushOfflineSyncQueue(
   if (answerGeneration(attemptId) === PURGED) return 0;
   const payload = pending.map((item) => ({ questionId: item.questionId, response: item.response }));
   await sendBulk(payload, syncBatchId(attemptId));
+  // Retire the batch id only after server acknowledgement so retries of an
+  // unacknowledged flush keep the same Idempotency-Key. A write that raced
+  // with this flush (typed mid-upload) re-queues under a fresh batch instead.
+  syncBatchIds.delete(attemptId);
   await resolvePendingAnswers(attemptId, payload);
   return payload.length;
 }
