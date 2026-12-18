@@ -182,8 +182,24 @@ export async function tryTauriInvoke(
  * Safe to call outside the Tauri runtime (resolves to a no-op).
  */
 export function releaseKioskLockdown(): void {
+  setExamLockState(false);
   void tryTauriInvoke("set_locked", { locked: false });
   tryExitFullscreen();
+}
+
+/**
+ * Process-wide lockdown flag. Set by `useLockdown` while an exam kiosk lock is
+ * active so other subsystems (notably the auto-updater) can refuse to relaunch
+ * or exit the app mid-exam, bypassing the exam quit veto.
+ */
+let examLockActive = false;
+
+export function setExamLockState(active: boolean): void {
+  examLockActive = active;
+}
+
+export function isExamLocked(): boolean {
+  return examLockActive;
 }
 
 function tryClearClipboard(): void {
@@ -268,6 +284,13 @@ export function useLockdown(options: UseLockdownOptions): UseLockdownResult {
   useEffect(() => {
     onCheatRef.current = onCheat;
   }, [onCheat]);
+
+  // Publish the lock state process-wide so the auto-updater (and anything else
+  // that could relaunch/exit the app) cannot bypass the exam quit veto.
+  useEffect(() => {
+    setExamLockState(effectiveLocked);
+    return () => setExamLockState(false);
+  }, [effectiveLocked]);
 
   const report = useCallback((event: LockdownCheatEvent, e?: Event) => {
     setCheatCount((c) => c + 1);

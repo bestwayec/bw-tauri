@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getDismissedVersion, dismissVersion, type UpdateInfo } from "@/lib/version";
+import { isExamLocked } from "@/hooks/useLockdown";
 
 export type UpdaterStatus = "idle" | "checking" | "available" | "downloading" | "installing" | "error";
 
@@ -57,6 +58,13 @@ export function useAutoUpdater(autoCheck: boolean = true): AutoUpdaterState {
   };
 
   const installAndRelaunch = async () => {
+    // Lockdown gate: an update relaunch would silently kill the exam process
+    // and bypass the kiosk quit veto. Refuse while an exam lock is active —
+    // the user must finish/submit the exam first.
+    if (isExamLocked()) {
+      setError("Updates cannot be installed during a locked exam. Finish your exam first.");
+      return;
+    }
     if (!tauriUpdateRef.current) {
       setError("No active update instance found.");
       return;
@@ -87,6 +95,13 @@ export function useAutoUpdater(autoCheck: boolean = true): AutoUpdaterState {
         }
       });
 
+      // Re-check right before relaunch: an exam may have started (locked) while
+      // the update was downloading. Do not force-kill it — defer relaunch.
+      if (isExamLocked()) {
+        setStatus("installing");
+        setError("Update downloaded, but relaunch is deferred until the exam lock is released.");
+        return;
+      }
       setStatus("installing");
       const proc = await import("@tauri-apps/plugin-process");
       await proc.relaunch();
