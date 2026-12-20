@@ -660,7 +660,8 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 .exam-timer-urgent {
-  color: #f59e0b;
+  /* themed so the urgent countdown stays readable on the light paper theme */
+  color: var(--ex-flag);
   animation: pulse-urgent 1.2s infinite alternate ease-in-out;
 }
 @keyframes pulse-urgent {
@@ -716,6 +717,16 @@ textarea.field {
 }
 .exam-btn-ghost:disabled {
   opacity: 0.4;
+}
+/* Hover feedback for the whole exam shell. The ink-tint wash layers cleanly
+   over state colors; selected/current states are excluded so they never flip. */
+.exam-btn-ghost:not(:disabled):hover {
+  background: var(--ex-pane-2);
+}
+.exam-opt:not(.exam-opt-on):hover,
+.exam-tri-opt:not(.exam-opt-on):hover,
+.exam-qbtn:not(.exam-qbtn-current):not(.exam-qbtn-answered):not(.exam-qbtn-flagged):hover {
+  background: color-mix(in srgb, var(--ex-ink) 6%, transparent);
 }
 .exam-btn-xs {
   padding: 4px 10px;
@@ -790,7 +801,7 @@ textarea.field {
   padding: 16px;
 }
 .exam-divider {
-  width: 6px;
+  width: 8px;
   cursor: col-resize;
   background: var(--ex-line);
   position: relative;
@@ -1010,7 +1021,8 @@ textarea.field {
   border: 1px solid var(--ex-line);
   border-radius: 8px;
   padding: 8px 12px;
-  font-size: 14px;
+  /* font-size inherits from .exam-opts, which carries the student's chosen
+     text size inline — a hardcoded size here would defeat the control. */
   cursor: pointer;
 }
 .exam-opt-on {
@@ -1052,7 +1064,7 @@ textarea.field {
   border: 1px solid var(--ex-line);
   border-radius: 8px;
   padding: 8px;
-  font-size: 13px;
+  /* inherits the chosen text size from .exam-tri (see .exam-opt) */
   font-weight: 700;
   cursor: pointer;
 }
@@ -1281,6 +1293,7 @@ textarea.field {
   font-size: 12px;
   font-weight: 700;
 }
+.exam-shell button:focus-visible,
 .exam-bottomnav button:focus-visible, .exam-topbar button:focus-visible {
   outline: 3px solid var(--ex-accent);
   outline-offset: 2px;

@@ -463,19 +463,19 @@ export default function PassagePane(p: Props) {
               type="button"
               role="menuitem"
               onClick={doStrikethrough}
-              className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-all shadow-sm border border-red-500/20"
+              className="exam-selbtn text-[color:var(--ex-danger)]"
               title="Strike through (Alt+S)"
             >
               <s>Strike</s>
             </button>
-            <div className="w-[1px] h-4 bg-white/20 mx-0.5" />
+            <div className="w-[1px] h-4 bg-[var(--ex-line)] mx-0.5" />
             <button type="button" role="menuitem" onClick={doUnderline} className="exam-selbtn" title="Alt+U">
               Underline
             </button>
             <button type="button" role="menuitem" onClick={doClear} className="exam-selbtn">
               Clear
             </button>
-            <button type="button" role="menuitem" onClick={doQuote} className="exam-selbtn font-medium text-emerald-400">
+            <button type="button" role="menuitem" onClick={doQuote} className="exam-selbtn font-medium text-[color:var(--ex-accent-quiet)]">
               + Note
             </button>
           </div>

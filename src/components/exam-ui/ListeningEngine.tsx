@@ -118,7 +118,11 @@ export default function ListeningEngine({
   const [ended, setEnded] = useState(initialStrict.ended);
   const [currentTime, setCurrentTime] = useState(initialStrict.lastTime);
   const [duration, setDuration] = useState(0);
-  const [reviewLeft, setReviewLeft] = useState<number | null>(null);
+  // A reload after the audio ended but before the review countdown finished
+  // must resume the countdown, otherwise the timed auto-advance never fires.
+  const [reviewLeft, setReviewLeft] = useState<number | null>(() =>
+    strict && initialStrict.started && initialStrict.ended ? REVIEW_SEC : null,
+  );
   const [vol, setVol] = useState(() => getVolume());
   const [buffering, setBuffering] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
@@ -139,7 +143,7 @@ export default function ListeningEngine({
     setEnded(persisted.ended);
     setCurrentTime(persisted.lastTime);
     setDuration(0);
-    setReviewLeft(null);
+    setReviewLeft(persisted.started && persisted.ended ? REVIEW_SEC : null);
     setBuffering(false);
     setPlaybackError(null);
     retryCountRef.current = 0;

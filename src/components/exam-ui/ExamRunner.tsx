@@ -1064,7 +1064,7 @@ export default function ExamRunner(p: ExamRunnerProps) {
 
       {Object.keys(staleConflicts).length > 0 && (
         <div role="alert" className="mx-4 mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-          <p className="font-bold text-amber-300">
+          <p className="font-bold text-[color:var(--ex-flag)]">
             Sync conflict detected: a newer answer was saved on the server from another session.
           </p>
           <div className="mt-2 space-y-1.5">
@@ -1330,7 +1330,7 @@ function GapInput(props: {
       aria-invalid={over || undefined}
       title={answerRuleHint(props) ?? undefined}
       className={`exam-gapinput${over ? " exam-input-over" : ""}`}
-      style={{ fontSize: 14 }}
+      style={{ fontSize: props.fontSize }}
     />
   );
 }

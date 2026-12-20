@@ -215,8 +215,20 @@ export default function SpeakingPane({ q, num, fontSize, onBlob, uploadNote, rec
       }
       if (!alive.current) { stream.getTracks().forEach((track) => track.stop()); if (recordingKey) markActiveRecording(recordingKey, false); return; }
       void listAudioInputDevices().then((list) => { if (alive.current) setDevices(list); });
+      // Stop the pre-warmed mic stream before adopting the recording one, or the
+      // first MediaStream leaks and keeps the microphone held for the whole exam.
+      const previous = streamRef.current;
       streamRef.current = stream;
       setLiveStream(stream);
+      if (previous && previous !== stream) {
+        previous.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            /* ignore */
+          }
+        });
+      }
       setRecElapsed(0);
       chunksRef.current = [];
       const mimeType = selectSupportedAudioMimeType();
