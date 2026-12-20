@@ -217,7 +217,9 @@ export function EssayWidget({
   }, [essayStorageKey]);
 
   function handleTextChange(next: string) {
-    lastSavedValue.current = next;
+    // Do NOT mark lastSavedValue here: the 3s interval compares against it to
+    // detect unsaved edits. Pre-marking every keystroke made the IndexedDB
+    // backup guard permanently false (dead backup).
     if (essayStorageKey && !isComposingRef.current) {
       try {
         if (next === "") localStorage.removeItem(essayStorageKey);
