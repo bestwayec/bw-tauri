@@ -1282,6 +1282,10 @@ textarea.field {
   flex-wrap: wrap;
   flex: 1;
   min-width: 0;
+  /* ~3 rows of 36px buttons: a 40-question palette scrolls inside the footer
+     instead of growing it and squeezing the exam panes on short windows. */
+  max-height: 120px;
+  overflow-y: auto;
 }
 .exam-qbtn {
   min-width: 36px;

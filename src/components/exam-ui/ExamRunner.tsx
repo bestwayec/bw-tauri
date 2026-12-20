@@ -1059,7 +1059,7 @@ export default function ExamRunner(p: ExamRunnerProps) {
       </main>
 
       {Object.keys(staleConflicts).length > 0 && (
-        <div role="alert" className="mx-4 mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+        <div role="alert" className="mx-4 mt-2 max-h-[20vh] shrink-0 overflow-y-auto rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
           <p className="font-bold text-[color:var(--ex-flag)]">
             Sync conflict detected: a newer answer was saved on the server from another session.
           </p>
