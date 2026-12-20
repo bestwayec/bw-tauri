@@ -1356,6 +1356,42 @@ textarea.field {
   color: var(--ex-muted);
 }
 
+/* Official DTM palette — mirrors dtmQuestionColorClass (green answered,
+   yellow flagged, grey empty, white ring on current). Unlayered and scoped
+   to the mode attribute so it wins over the base .exam-qbtn-* state rules;
+   the data attributes also paint the current question, whose only state
+   class is .exam-qbtn-current. */
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-qbtn[data-flagged="true"] {
+  border-color: #fbbf24;
+  background: #fbbf24;
+  color: #020617;
+}
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-qbtn[data-answered="true"]:not([data-flagged="true"]) {
+  border-color: #059669;
+  background: #059669;
+  color: #ffffff;
+}
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-qbtn:not([data-answered="true"]):not([data-flagged="true"]) {
+  border-color: transparent;
+  background: rgba(71, 85, 105, 0.4);
+  color: #e2e8f0;
+}
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-qbtn-current {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-legend-answered {
+  background: #059669;
+  border-color: #059669;
+}
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-legend-flagged {
+  background: #fbbf24;
+  border-color: #fbbf24;
+}
+.exam-bottomnav[data-simulator-mode="dtm"] .exam-legend-todo {
+  background: rgba(71, 85, 105, 0.4);
+  border-color: transparent;
+}
+
 /* ---- speaking microphone check ---- */
 .exam-miccheck {
   display: flex;
