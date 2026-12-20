@@ -882,10 +882,6 @@ export default function ExamRunner(p: ExamRunnerProps) {
         onHelp={() => setHelpOpen(true)}
         onExit={p.onExit}
         onSubmit={requestSubmit}
-        partsNav={{
-          parts: p.parts.map((prt, i) => ({ label: prt.label, active: i === partIdx })),
-          onSelect: (idx) => gotoPart(idx),
-        }}
       />
 
       {timeUp && (

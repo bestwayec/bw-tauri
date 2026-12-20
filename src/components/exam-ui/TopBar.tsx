@@ -41,7 +41,6 @@ type Props = {
   onHelp: () => void;
   onExit: () => void;
   onSubmit?: () => void;
-  partsNav?: { parts: Array<{ label: string; active: boolean }>; onSelect: (idx: number) => void } | null;
   back?: { label: string; onClick: () => void } | null;
 };
 
@@ -117,22 +116,6 @@ export default function TopBar(p: Props) {
         <span className="exam-topbar-section">
           {p.sectionTitle} · {p.partLabel}
         </span>
-        {p.partsNav && p.partsNav.parts.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--ex-line)] p-0.5 ml-2">
-            {p.partsNav.parts.map((prt, idx) => (
-              <button
-                key={prt.label}
-                type="button"
-                onClick={() => p.partsNav!.onSelect(idx)}
-                className={`rounded px-2 py-0.5 text-[10px] font-bold transition ${
-                  prt.active ? "bg-emerald-600 text-white" : "opacity-60 hover:opacity-100"
-                }`}
-              >
-                {prt.label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="exam-topbar-mid">
@@ -240,19 +223,6 @@ export default function TopBar(p: Props) {
               Large
             </button>
           </div>
-          <label className="exam-control hidden lg:flex" title="Text size">
-            <span aria-hidden="true" className="exam-aa">A</span>
-            <input
-              type="range"
-              min={14}
-              max={20}
-              step={1}
-              value={p.fontSize}
-              onChange={(e) => p.onFontSize(Number(e.target.value))}
-              aria-label="Text size"
-              className="exam-range-sm"
-            />
-          </label>
         </div>
         <div
           className="inline-flex items-center gap-1 rounded-lg border border-[var(--ex-line)] p-0.5"
