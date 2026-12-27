@@ -52,10 +52,14 @@ export function clampSplit(percent: number): number {
   return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(percent)));
 }
 
-/** CSS grid template for the side-by-side panes: left %, 8px divider, right %. */
+/**
+ * CSS grid template for the side-by-side panes: left %, 8px divider, and the
+ * remainder. The right track must absorb the divider width — two percentages
+ * plus a fixed 8px would overflow the container and clip the question pane.
+ */
 export function splitColumns(percent: number): string {
   const left = clampSplit(percent);
-  return `${left}% 8px ${100 - left}%`;
+  return `${left}% 8px minmax(0, 1fr)`;
 }
 
 /** New divider position after a keyboard nudge. Unknown keys change nothing. */

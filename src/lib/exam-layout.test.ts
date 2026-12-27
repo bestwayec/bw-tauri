@@ -65,10 +65,12 @@ describe("divider position", () => {
   });
 
   it("builds a three-track grid so the divider keeps its own 8px column", () => {
-    expect(splitColumns(50)).toBe("50% 8px 50%");
-    expect(splitColumns(70)).toBe("70% 8px 30%");
+    // The right track is a flexible remainder: left% + 8px + right% would
+    // overflow the container by the divider width and clip the question pane.
+    expect(splitColumns(50)).toBe("50% 8px minmax(0, 1fr)");
+    expect(splitColumns(70)).toBe("70% 8px minmax(0, 1fr)");
     // Out-of-range values are clamped before they reach the template.
-    expect(splitColumns(5)).toBe(`${SPLIT_MIN}% 8px ${100 - SPLIT_MIN}%`);
+    expect(splitColumns(5)).toBe(`${SPLIT_MIN}% 8px minmax(0, 1fr)`);
   });
 
   it("nudges with the arrow keys and jumps to the bounds with Home/End", () => {

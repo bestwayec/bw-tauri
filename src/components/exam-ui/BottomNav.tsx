@@ -88,6 +88,8 @@ export default function BottomNav(p: Props) {
               onClick={() => p.onJumpQ(i)}
               aria-label={`Question ${i + 1}, ${a ? "answered" : "unanswered"}${isFlagged ? ", flagged for review" : ""}${i === p.currentQ ? ", current" : ""}`}
               aria-current={i === p.currentQ ? "step" : undefined}
+              data-answered={a}
+              data-flagged={isFlagged}
               ref={i === p.currentQ ? currentRef : undefined}
               className={`exam-qbtn ${STATE_CLASS[st]}${dtmClass}`}
             >

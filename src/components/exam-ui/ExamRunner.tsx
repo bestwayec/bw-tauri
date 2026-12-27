@@ -722,10 +722,6 @@ export default function ExamRunner(p: ExamRunnerProps) {
         onHelp={() => setHelpOpen(true)}
         onExit={p.onExit}
         onSubmit={requestSubmit}
-        partsNav={{
-          parts: p.parts.map((prt, i) => ({ label: prt.label, active: i === partIdx })),
-          onSelect: (idx) => gotoPart(idx),
-        }}
       />
 
       {p.integrityNote && (
@@ -1170,7 +1166,7 @@ function GapInput(props: {
       aria-invalid={over || undefined}
       title={answerRuleHint(props) ?? undefined}
       className={`exam-gapinput${over ? " exam-input-over" : ""}`}
-      style={{ fontSize: 14 }}
+      style={{ fontSize: props.fontSize }}
     />
   );
 }

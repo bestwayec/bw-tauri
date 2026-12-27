@@ -38,7 +38,6 @@ type Props = {
   onHelp: () => void;
   onExit: () => void;
   onSubmit?: () => void;
-  partsNav?: { parts: Array<{ label: string; active: boolean }>; onSelect: (idx: number) => void } | null;
   back?: { label: string; onClick: () => void } | null;
 };
 
@@ -84,15 +83,17 @@ export default function TopBar(p: Props) {
           <span className="exam-topbar-name">{p.candidateName ?? "Candidate"}</span>
           {p.skill && (() => {
             const s = p.skill.toLowerCase();
+            // Hue tint identifies the skill; the ink token keeps the label
+            // readable on every contrast theme (light paper included).
             const badgeClass = s.includes("listen")
-              ? "bg-blue-500/20 text-blue-300 border-blue-500/40"
+              ? "bg-blue-500/20 text-[color:var(--ex-ink)] border-blue-500/40"
               : s.includes("read")
-                ? "bg-purple-500/20 text-purple-300 border-purple-500/40"
+                ? "bg-purple-500/20 text-[color:var(--ex-ink)] border-purple-500/40"
                 : s.includes("writ")
-                  ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                  ? "bg-amber-500/20 text-[color:var(--ex-ink)] border-amber-500/40"
                   : s.includes("speak")
-                    ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
-                    : "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+                    ? "bg-rose-500/20 text-[color:var(--ex-ink)] border-rose-500/40"
+                    : "bg-emerald-500/20 text-[color:var(--ex-ink)] border-emerald-500/40";
             return (
               <span className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider border ${badgeClass}`}>
                 {p.skill}
@@ -114,22 +115,6 @@ export default function TopBar(p: Props) {
         <span className="exam-topbar-section">
           {p.sectionTitle} · {p.partLabel}
         </span>
-        {p.partsNav && p.partsNav.parts.length > 1 && (
-          <div className="exam-topbar-parts flex flex-wrap items-center gap-1 rounded-lg border border-[var(--ex-line)] p-0.5 ml-2">
-            {p.partsNav.parts.map((prt, idx) => (
-              <button
-                key={prt.label}
-                type="button"
-                onClick={() => p.partsNav!.onSelect(idx)}
-                className={`rounded px-2 py-0.5 text-[10px] font-bold transition ${
-                  prt.active ? "bg-emerald-600 text-white" : "opacity-60 hover:opacity-100"
-                }`}
-              >
-                {prt.label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="exam-topbar-mid">
@@ -225,19 +210,6 @@ export default function TopBar(p: Props) {
               Large
             </button>
           </div>
-          <label className="exam-control hidden lg:flex" title="Text size">
-            <span aria-hidden="true" className="exam-aa">A</span>
-            <input
-              type="range"
-              min={14}
-              max={20}
-              step={1}
-              value={p.fontSize}
-              onChange={(e) => p.onFontSize(Number(e.target.value))}
-              aria-label="Text size"
-              className="exam-range-sm"
-            />
-          </label>
         </div>
         <div
           className="inline-flex items-center gap-1 rounded-lg border border-[var(--ex-line)] p-0.5"
